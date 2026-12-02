@@ -76,6 +76,13 @@ function menuDatiProva() {
   ui.alert('Aggiunto ' + email + ' (admin). Ricordarsi di disattivarlo (ATTIVO = No) a fine collaudo.');
 }
 
+/** true se le intestazioni presenti sono le prime dello schema (mancano solo colonne in fondo). */
+function isHeaderPrefix_(actual, expected) {
+  var n = actual.filter(function (x) { return String(x || '') !== ''; }).length;
+  for (var i = 0; i < n; i++) if (String(actual[i] || '') !== expected[i]) return false;
+  return n > 0 && n < expected.length;
+}
+
 /** Crea fogli/intestazioni mancanti, cartella Preventivi, parametri e segreto proxy. Ritorna righe di report. */
 function setupStructure_() {
   var ss = SpreadsheetApp.getActive();
@@ -97,6 +104,11 @@ function setupStructure_() {
         sh.getRange(1, 1, 1, hdr.length).setValues([hdr]).setFontWeight('bold');
         sh.setFrozenRows(1);
         out.push('+ ' + name + ': intestazioni aggiornate (foglio vuoto)');
+      } else if (d.length && isHeaderPrefix_(sh.getRange(1, 1, 1, hdr.length).getValues()[0], hdr)) {
+        // colonne nuove in fondo (es. Entita: PAGAMENTO, IBAN): si aggiungono senza toccare i dati
+        if (sh.getMaxColumns() < hdr.length) sh.insertColumnsAfter(sh.getMaxColumns(), hdr.length - sh.getMaxColumns());
+        sh.getRange(1, 1, 1, hdr.length).setValues([hdr]).setFontWeight('bold');
+        out.push('+ ' + name + ': aggiunte le colonne nuove in fondo');
       } else {
         out.push(d.length ? '⚠ ' + name + ': ' + d.join('; ') : '✔ ' + name);
       }

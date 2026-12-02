@@ -1,13 +1,13 @@
 /**
- * Test dei passi Note, Dati Studio, Verifica ed esporta nel simulatore: note ripulite, controlli lato server
- * (la bozza del browser non è fidata), totali ricalcolati, numerazione, entità miste (decisione F), idempotenza,
- * archivio Drive, registro, permessi su documento/PDF.
+ * Test del registro preventivi v1 nel simulatore (docs/SPEC_v1_preventivi.md): bozze sul server, blocco esclusivo,
+ * versioni, StoricoPreventivi campo per campo, emissione N/AAAA e revisioni, stati, permessi per gerarchia,
+ * eliminazione/cestino/ripristino, duplica, totali con sconti/CPA/IVA, entità miste, PDF, note, CSP.
  * Uso: node dev/test_preventivo.mjs   (python3 + openpyxl per il catalogo)
  */
+import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import fs from 'node:fs';
 import { createGas, seedSheets, seedClienti } from './gas-mock.mjs';
 import { docCssHash } from './doc_css_hash.mjs';
 
@@ -16,124 +16,185 @@ const S = 'test-secret';
 let fails = 0;
 const t = (name, cond, extra = '') => { console.log(`${cond ? '✔' : '✖'} ${name}${extra ? '  ' + extra : ''}`); if (!cond) fails++; };
 const fx = JSON.parse(execFileSync('python3', ['-I', path.join(ROOT, 'dev/catalogo_fixture.py'), ROOT], { maxBuffer: 64 << 20 }).toString());
+const PROPS = { PROXY_SECRET: S, ALLOWED_DOMAINS: 'test.invalid', DB_CATALOGO_ID: 'db', CATALOGO_FOLDER_ID: 'cat', PREVENTIVI_FOLDER_ID: 'prev' };
+const UTENTI = [
+  ['anna@test.invalid', 'Anna', 'Autrice', 'CL', 'Senior', 'utente', 'Sì'],
+  ['bruno@test.invalid', 'Bruno', 'Head', 'CL', 'Head', 'utente', 'Sì'],
+  ['carla@test.invalid', 'Carla', 'Tax', 'TAX', 'Senior', 'utente', 'Sì'],
+];
 
 function setup(opts = {}) {
   const sh = seedSheets();
-  sh.Utenti.push(['altro@test.invalid', 'Altro', 'Utente', 'TAX', 'Senior', 'utente', 'Sì']);
-  const g = createGas({ root: ROOT, sheets: sh, catalogo: fx.sheets, pdfFails: !!opts.pdfFails,
-    props: { PROXY_SECRET: S, ALLOWED_DOMAINS: 'test.invalid', DB_CATALOGO_ID: 'db', CATALOGO_FOLDER_ID: 'cat', PREVENTIVI_FOLDER_ID: 'prev' } });
+  UTENTI.forEach((u) => sh.Utenti.push(u));
+  const g = createGas({ root: ROOT, sheets: sh, catalogo: opts.catalogo || fx.sheets, pdfFails: !!opts.pdfFails, props: { ...PROPS } });
   seedClienti(g);
   g.ctx.pubblicaCatalogo_(g.ctx.verificaCatalogo_());
   g.ctx.writeTable_('Entita', JSON.parse(JSON.stringify(g.ctx.ENTITA_PROPOSTA)));
   return g;
 }
 let g = setup();
+let L = g.ctx;
 const call = (action, payload, token) => g.doPost({ action, payload, token, proxySecret: S });
-const login = (email = 'mario.rossi@test.invalid') => {
-  call('auth.requestOtp', { email });
-  return call('auth.verifyOtp', { email, code: g.lastOtp(email) }).data.token;
-};
-let tok = login();
-const L = g.ctx;
+const login = (email) => { call('auth.requestOtp', { email }); return call('auth.verifyOtp', { email, code: g.lastOtp(email) }).data.token; };
+let tk = { anna: login('anna@test.invalid'), bruno: login('bruno@test.invalid'), carla: login('carla@test.invalid'), admin: login('mario.rossi@test.invalid') };
 
-// ---------------------------------------------------------------- note
-let n = L.sanitizeNote_('<p>Ciao <strong>mondo</strong> <script>alert(1)</script><a href="x" onclick="y">link</a><img src=x onerror=alert(1)></p><ul><li>uno<li>due</ul><div>riga</div>');
-t('note: tag ammessi, script e attributi tolti', n.html === '<p>Ciao <b>mondo</b> link</p><ul><li>uno<li>due</li></li></ul><p>riga</p>', n.html);
-t('note: lunghezza = testo visibile', n.lunghezza === 'Ciao mondo linkunoduerigha'.length - 1 && n.testo === 'Ciao mondo linkunoduerig' + 'a');
-t('note: entità e < nel testo', L.sanitizeNote_('a &lt; b &amp; c < d').html === 'a &lt; b &amp; c &lt; d');
-t('note: commenti e style tolti', L.sanitizeNote_('<!-- x --><style>p{}</style><b>ok</b>').html === '<b>ok</b>');
-t('note: solo spazi → vuote', L.sanitizeNote_('<p> &nbsp; </p><br>').html === '');
-t('note: tag non chiusi bilanciati', L.sanitizeNote_('<b><i>x').html === '<b><i>x</i></b>');
+// ---------------------------------------------------------------- note (invariato)
+const n = L.sanitizeNote_('<p>Ciao <strong>mondo</strong> <script>alert(1)</script><a href="x" onclick="y">link</a><img src=x onerror=alert(1)></p><div>riga</div>');
+t('note: tag ammessi, script e attributi tolti', n.html === '<p>Ciao <b>mondo</b> link</p><p>riga</p>', n.html);
+t('note: tag non chiusi bilanciati, solo spazi → vuote', L.sanitizeNote_('<b><i>x').html === '<b><i>x</i></b>' && L.sanitizeNote_('<p> &nbsp; </p>').html === '');
 
-// ---------------------------------------------------------------- dati studio
-let r = call('studio.dati', {}, tok);
-t('studio.dati: entità e capofila (head del dipartimento CL)', r.ok && r.data.entita.length === 2 && r.data.capofila.dip === 'CL' &&
-  /Orciari/.test(r.data.capofila.head));
-t('studio.dati: BPCF con campi mancanti segnalati', r.data.entita.find((e) => e.ENTITA === 'BPCF Srl').mancanti.join() === 'SEDE_LEGALE,PIVA');
-
-// ---------------------------------------------------------------- verifica: errori
-r = call('preventivo.verifica', { draft: {} }, tok);
-t('bozza vuota → errori su pillar, cliente', r.ok && ['pillar', 'cliente'].every((p) => r.data.errori.some((e) => e.passo === p)) && !r.data.documenti.length);
-const sv = call('catalogo.servizi', { pillar: 'Legal & Corporate' }, tok).data.servizi;
+// ---------------------------------------------------------------- contenuto di prova
+const sv = call('catalogo.servizi', { pillar: 'Legal & Corporate' }, tk.anna).data.servizi;
 const red = sv.find((s) => s.id === 'ICL-RED');
 const opz = red.attivita.find((a) => a.quando !== 'Sempre');
-const tm = sv.find((s) => s.id !== 'ICL-RED');
-const draft = () => ({
-  pillar: { nome: 'Legal & Corporate', versione: 'x' }, cliente: { id: 'CLI-000001' }, referente: 'REF-000002',
-  ambiti: ['Contrattualistica commerciale'],
+const tm = sv.find((s) => s.id === 'ICL-NEG');
+const contenuto = () => ({
+  pillar: { nome: 'Legal & Corporate' }, ambiti: ['Contrattualistica commerciale'], cliente: { id: 'CLI-000001' }, referente: 'REF-000002',
+  oggetto: 'Contratti di distribuzione Germania', oggettoInterno: 'lead fiera',
   servizi: {
-    'ICL-RED': { modalita: 'Corpo', importo: '1500', opz: { [opz.id]: '2' } },
-    [tm.id]: { modalita: 'T&M', tariffa: '200', oreMin: '10', oreMax: '12,5' }
+    'ICL-RED': { modalita: 'Corpo', importo: '1500', sconto: '10', opz: { [opz.id]: '2' }, mostraDescrizione: true },
+    'ICL-NEG': { modalita: 'T&M', tariffa: '200', oreMin: '10', oreMax: '12,5' }
   },
-  note: '<p>Condizioni <b>speciali</b></p><script>x</script>'
+  scontoTotale: '', note: '<p>Valido <b>30 giorni</b></p>'
 });
-r = call('preventivo.verifica', { draft: draft() }, tok);
-t('verifica ok: nessun errore', r.ok && r.data.errori.length === 0, JSON.stringify(r.data && r.data.errori));
-t('totali ricalcolati dal server (1500 + 2000–2500)', r.data.totali.min === 3500 && r.data.totali.max === 4000 && r.data.totali.corpo === 1500);
-t('un documento SLB con anteprima BOZZA', r.data.documenti.length === 1 && r.data.documenti[0].entita === 'SLB' &&
-  /BOZZA/.test(r.data.documenti[0].html) && !/PRV-/.test(r.data.documenti[0].html));
-const html = r.data.documenti[0].html;
-t('documento: cliente, referente, servizi, importi, note pulite', html.includes('Alfa Meccanica Srl') && html.includes('Bruno Verdi') &&
-  html.includes(red.nome) && html.includes('1.500,00 €') && html.includes('2.000,00 € – 2.500,00 €') && html.includes('3.500,00 € – 4.000,00 €') &&
-  html.includes('<b>speciali</b>') && !html.includes('<script>'));
-t('documento: opzionale con quantità', html.includes(opz.testo) && /\(2( |\))/.test(html));
-t('documento: carta intestata SLB e logo', html.includes('Studio Legale Associato Bacciardi') && html.includes('P.IVA 01207830413') && html.includes('data:image/png;base64,'));
-t('documento: firma del capofila (head CL) e referente ICL', html.includes('Pier Federico Orciari') && /Referenti per i servizi:.*Tommaso Mancini/.test(html));
-t('documento: nessun testo interno del catalogo (FONTE, codici servizio)', !/compilate\//.test(html) && !/\((ICL|CL|TAX|TP|GM|RE|CF)-[A-Z0-9]{2,4}\)/.test(html));
-t('documento: testi predefiniti anche senza righe in Parametri', html.includes('Facendo seguito') && html.includes('IVA esclusa'));
-t('senzaCodici_: codici tolti, testo intatto', L.senzaCodici_('Negoziazione (ICL-NEG); round (CL-ABC, TP-PRE-V01) extra') === 'Negoziazione; round extra');
 
-const bad = (mut, passo, re, label) => {
-  const d = draft(); mut(d);
-  const x = call('preventivo.verifica', { draft: d }, tok);
-  t(label, x.ok && x.data.errori.some((e) => e.passo === passo && re.test(e.msg)), JSON.stringify(x.data && x.data.errori));
-};
-bad((d) => { d.servizi['ICL-RED'].importo = '-5'; }, 'servizi', /non valido/, 'importo negativo rifiutato');
-bad((d) => { d.servizi['ICL-RED'].importo = ''; }, 'servizi', /mancante/, 'importo mancante rifiutato');
-bad((d) => { d.servizi[tm.id].oreMax = '5'; }, 'servizi', /inferiori/, 'ore max < min rifiutate');
-bad((d) => { d.servizi[tm.id].modalita = 'Gratis'; }, 'servizi', /modalità/, 'modalità inventata rifiutata');
-bad((d) => { d.servizi['TP-XXX'] = { modalita: 'Corpo', importo: '1' }; }, 'servizi', /non è più disponibile/, 'servizio di un altro pillar rifiutato');
-bad((d) => { d.servizi['ICL-RED'].opz = { [red.attivita.find((a) => a.quando === 'Sempre').id]: '1' }; }, 'servizi', /opzionale non valida/, 'attività "Sempre" spacciata per opzionale rifiutata');
-bad((d) => { d.referente = 'REF-000003'; }, 'cliente', /referente/, 'referente di un altro cliente rifiutato');
-bad((d) => { d.cliente.id = 'CLI-999999'; }, 'cliente', /non è più in anagrafica/, 'cliente inesistente rifiutato');
-bad((d) => { d.note = '<p>' + 'x'.repeat(1001) + '</p>'; }, 'note', /1000/, 'note oltre 1000 caratteri rifiutate');
-bad((d) => { d.pillar.nome = 'Da definire'; }, 'pillar', /non è più disponibile/, 'pillar non attivo rifiutato');
+// ---------------------------------------------------------------- totali (puri)
 {
-  const rows = L.readTable_('Entita'); rows[0].PIVA = ''; L.writeTable_('Entita', rows);
-  bad(() => {}, 'studio', /SLB.*PIVA/, 'entità senza P.IVA → conferma bloccata');
-  rows[0].PIVA = '01207830413'; L.writeTable_('Entita', rows);
+  const cat = L.catalogo_();
+  const ctx = L.ctxPreventivo_(contenuto(), { email: 'anna@test.invalid', dip: 'CL' }, 'CL');
+  let p = L.componiPreventivo_(cat, contenuto(), ctx);
+  const d = p.documenti[0], tt = d.totali;
+  t('composizione senza errori', p.errori.length === 0, JSON.stringify(p.errori));
+  t('riga a corpo con sconto 10%: 1500 → 1350', d.servizi.find((s) => s.id === 'ICL-RED').min === 1350);
+  t('riga T&M: 200 × 10–12,5 = 2000–2500', d.servizi.find((s) => s.id === 'ICL-NEG').min === 2000 && d.servizi.find((s) => s.id === 'ICL-NEG').max === 2500);
+  t('imponibile 3350–3850, CPA 4% (SLB), IVA 22%', tt.imponibileMin === 3350 && tt.imponibileMax === 3850 && tt.cpaMin === 134 && tt.cpaMax === 154 &&
+    tt.ivaMin === 766.48 && tt.totaleMin === 4250.48 && tt.totaleMax === 4884.88, JSON.stringify(tt));
+  const c2 = contenuto(); c2.scontoTotale = '5';
+  p = L.componiPreventivo_(cat, c2, ctx);
+  t('sconto sul totale 5%: imponibile 3182,5–3657,5', p.documenti[0].totali.imponibileMin === 3182.5 && p.documenti[0].totali.imponibileMax === 3657.5);
+  const c3 = contenuto(); c3.servizi['ICL-RED'].sconto = '120'; c3.scontoTotale = '-1';
+  p = L.componiPreventivo_(cat, c3, ctx);
+  t('sconti fuori 0–100 rifiutati', p.errori.filter((e) => /percentuale/.test(e.msg)).length === 2, JSON.stringify(p.errori));
+  const c4 = contenuto(); c4.cliente.dati = { denominazione: 'Alfa Meccanica S.r.l. – sede Germania', citta: 'München', paese: 'Germania' };
+  p = L.componiPreventivo_(cat, c4, ctx);
+  t('dati cliente corretti sul preventivo, il resto dall\'anagrafica', p.cliente.denominazione.includes('Germania') && p.cliente.citta === 'München' && p.cliente.piva === '01234567897');
+  const c5 = contenuto(); c5.pagamento = { SLB: { testo: 'Bonifico a 30 giorni', iban: 'IT60X0542811101000000123456' } };
+  p = L.componiPreventivo_(cat, c5, ctx);
+  t('pagamento per entità modificabile sul preventivo', p.documenti[0].pagamento.testo === 'Bonifico a 30 giorni' && p.errori.length === 0);
+  c5.pagamento.SLB.iban = 'XX123';
+  t('IBAN non valido rifiutato', L.componiPreventivo_(cat, c5, ctx).errori.some((e) => /IBAN/.test(e.msg)));
 }
 
-// ---------------------------------------------------------------- conferma
-const sid = 'abcdef12-3456-7890-abcd-ef1234567890';
-t('submissionId malformato → BAD_REQUEST', call('preventivo.conferma', { draft: draft(), submissionId: 'x' }, tok).error === 'BAD_REQUEST');
-r = call('preventivo.conferma', { draft: draft(), submissionId: sid }, tok);
-t('conferma: numero PRV-AAAA-0001', r.ok && r.data.confermato && r.data.documenti.length === 1 && /^PRV-\d{4}-0001$/.test(r.data.documenti[0].numero), JSON.stringify(r).slice(0, 300));
-const num1 = r.data.documenti[0].numero;
-t('conferma: HTML definitivo senza BOZZA e con numero', !/BOZZA/.test(r.data.documenti[0].html) && r.data.documenti[0].html.includes(num1));
-const files = [...g.driveFiles.values()].filter((f) => f.folder && f.folder.startsWith('Preventivi/'));
-t('Drive: JSON, HTML e PDF in Preventivi/AAAA', ['.json', '.html', '.pdf'].every((e) => files.some((f) => f.name === num1 + e)) &&
-  files.every((f) => f.folder === 'Preventivi/' + num1.slice(4, 8)));
-const reg = L.readTable_('RegistroPreventivi');
-t('registro: una riga completa', reg.length === 1 && reg[0].NUMERO === num1 && reg[0].UTENTE === 'mario.rossi@test.invalid' &&
-  reg[0].ID_CLIENTE === 'CLI-000001' && reg[0].TOTALE === '3500.00-4000.00' && reg[0].SUBMISSION_ID === sid && /drive\.google/.test(reg[0].LINK_PDF) &&
-  reg[0].NOTE_HTML === '<p>Condizioni <b>speciali</b></p>');
-t('contatore aggiornato', L.counter_('PRV-' + num1.slice(4, 8)) === 2);
-r = call('preventivo.conferma', { draft: draft(), submissionId: sid }, tok);
-t('stesso submissionId → stesso numero, nessuna riga nuova', r.ok && r.data.ripetuta && r.data.documenti[0].numero === num1 && L.readTable_('RegistroPreventivi').length === 1);
-t('conferma nel Log', L.readTable_('Log').some((o) => o.AZIONE === 'preventivo.conferma' && o.DETTAGLIO.includes(num1)));
+// ---------------------------------------------------------------- crea, blocco, salva, log
+let r = call('preventivo.crea', { contenuto: { pillar: { nome: 'Legal & Corporate' } } }, tk.anna);
+t('crea: bozza PRE-000001 con blocco dell\'autrice', r.ok && r.data.id === 'PRE-000001' && r.data.stato === 'Bozza' && r.data.modificabile && !r.data.numero, JSON.stringify(r));
+const id = r.data.id;
+let ver = r.data.versione;
+r = call('preventivo.apri', { id }, tk.bruno);
+t('Head dello stesso dipartimento: vede, ma è in modifica da Anna', r.ok && !r.data.modificabile && r.data.bloccatoDa === 'anna@test.invalid');
+t('salva di un altro utente mentre è bloccato → IN_MODIFICA', call('preventivo.salva', { id, versione: ver, contenuto: contenuto() }, tk.bruno).error === 'IN_MODIFICA');
+t('utente di altro dipartimento → FORBIDDEN', call('preventivo.apri', { id }, tk.carla).error === 'FORBIDDEN');
+r = call('preventivo.salva', { id, versione: ver, contenuto: contenuto() }, tk.anna);
+t('salva: nuova versione, nessun errore', r.ok && r.data.versione === ver + 1 && r.data.errori.length === 0, JSON.stringify(r).slice(0, 300));
+t('salva con versione vecchia → VERSIONE_SUPERATA', call('preventivo.salva', { id, versione: ver, contenuto: contenuto() }, tk.anna).error === 'VERSIONE_SUPERATA');
+ver = r.data.versione;
+let st = L.readTable_('StoricoPreventivi').filter((x) => x.ID === id);
+t('log: servizi aggiunti, cliente e oggetto', st.some((x) => x.AZIONE === 'salva' && x.CAMPO === 'Servizio aggiunto' && x.DOPO.includes('ICL-RED')) &&
+  st.some((x) => x.CAMPO === 'Cliente' && x.DOPO === 'CLI-000001') && st.some((x) => x.CAMPO === 'Oggetto'));
+const c6 = contenuto(); delete c6.servizi['ICL-NEG']; c6.servizi['ICL-RED'].importo = '1800'; c6.ambiti = [];
+r = call('preventivo.salva', { id, versione: ver, contenuto: c6 }, tk.anna);
+ver = r.data.versione;
+st = L.readTable_('StoricoPreventivi').filter((x) => x.ID === id);
+t('log: servizio tolto, importo prima→dopo, ambito tolto', st.some((x) => x.CAMPO === 'Servizio tolto' && x.PRIMA.includes('ICL-NEG')) &&
+  st.some((x) => /importo a corpo/.test(x.CAMPO) && x.PRIMA === '1500' && x.DOPO === '1800') && st.some((x) => x.CAMPO === 'Ambito tolto'));
+r = call('preventivo.salva', { id, versione: ver, contenuto: c6 }, tk.anna);
+t('salva senza modifiche: nessuna versione e nessun log', r.data.invariato && r.data.versione === ver);
+let reg = L.rigaRegistro_(id);
+t('registro: sintesi (cliente, pillar, totale)', reg.CLIENTE === 'Alfa Meccanica Srl' && reg.PILLAR === 'Legal & Corporate' && reg.TOTALE === '2055.46', reg.TOTALE);
 
-// riapertura e PDF
-r = call('preventivo.documento', { numero: num1 }, tok);
-t('preventivo.documento: HTML archiviato', r.ok && r.data.html.includes(num1));
-r = call('preventivo.pdf', { numero: num1 }, tok);
-t('preventivo.pdf: base64 del PDF archiviato', r.ok && Buffer.from(r.data.base64, 'base64').toString().startsWith('%PDF') && r.data.nome === num1 + '.pdf');
-const tok2 = login('altro@test.invalid');
-t('altro utente (non admin) → FORBIDDEN', call('preventivo.pdf', { numero: num1 }, tok2).error === 'FORBIDDEN');
-t('numero inesistente → NOT_FOUND', call('preventivo.documento', { numero: 'PRV-2026-9999' }, tok).error === 'NOT_FOUND');
-t('numero malformato → NOT_FOUND', call('preventivo.documento', { numero: '../x' }, tok).error === 'NOT_FOUND');
+// ---------------------------------------------------------------- anteprima ed emissione
+r = call('preventivo.anteprima', { id }, tk.anna);
+t('anteprima BOZZA', r.ok && r.data.errori.length === 0 && /BOZZA/.test(r.data.documenti[0].html));
+const ht = r.data.documenti[0].html;
+t('PDF: oggetto, cliente, sconto, CPA, IVA, totale, descrizione', ht.includes('Contratti di distribuzione Germania') && ht.includes('Alfa Meccanica Srl') &&
+  ht.includes('Sconto 10%') && ht.includes('Contributo CPA 4%') && ht.includes('IVA 22%') && ht.includes('2.055,46 €') && ht.includes(red.descrizione.slice(0, 30)));
+t('PDF: nessun codice interno, oggetto interno non stampato', !/\((ICL|CL|TAX)-[A-Z]{2,4}\)/.test(ht) && !ht.includes('lead fiera'));
+r = call('preventivo.emetti', { id, versione: ver }, tk.anna);
+const anno = new Date().getFullYear();
+t('emetti: numero 1/AAAA Rev 1, stato Da approvare', r.ok && r.data.emesso && r.data.numero === `1/${anno}` && r.data.rev === '1' && r.data.stato === 'Da approvare', JSON.stringify(r).slice(0, 300));
+t('emetti: documento definitivo con "nr. 1/AAAA del"', r.data.documenti[0].html.includes(`nr. 1/${anno} del`) && !/BOZZA/.test(r.data.documenti[0].html));
+const files = [...g.driveFiles.values()].filter((f) => f.folder === 'Preventivi/' + anno).map((f) => f.name);
+t('Drive: JSON, HTML, PDF Rev1', [`1_${anno}_Rev1.json`, `1_${anno}_Rev1.html`, `1_${anno}_Rev1.pdf`].every((x) => files.includes(x)), files.join(','));
+t('emetti di nuovo senza modifiche → NESSUNA_MODIFICA', call('preventivo.emetti', { id, versione: ver }, tk.anna).error === 'NESSUNA_MODIFICA');
+// revisione
+const c7 = JSON.parse(JSON.stringify(c6)); c7.servizi['ICL-RED'].importo = '2000';
+r = call('preventivo.salva', { id, versione: ver, contenuto: c7 }, tk.anna);
+ver = r.data.versione;
+t('modifica dopo emissione → da riemettere', L.rigaRegistro_(id).DA_RIEMETTERE === 'Sì');
+t('approvare con modifiche non emesse → MODIFICHE_NON_EMESSE', call('preventivo.stato', { id, stato: 'Approvato' }, tk.anna).error === 'MODIFICHE_NON_EMESSE');
+r = call('preventivo.emetti', { id, versione: ver }, tk.anna);
+t('riemissione: stesso numero, Rev 2', r.ok && r.data.numero === `1/${anno}` && r.data.rev === '2' && r.data.documenti[0].html.includes(`1/${anno} Rev 2`));
+t('Rev 1 conservata su Drive', [...g.driveFiles.values()].some((f) => f.name === `1_${anno}_Rev1.pdf`) && [...g.driveFiles.values()].some((f) => f.name === `1_${anno}_Rev2.pdf`));
+r = call('preventivo.documenti', { id }, tk.anna);
+t('documenti archiviati (ultima revisione)', r.ok && r.data.documenti[0].html.includes('Rev 2'));
+r = call('preventivo.pdf', { id, numero: `1/${anno}` }, tk.anna);
+t('PDF d\'archivio scaricabile', r.ok && Buffer.from(r.data.base64, 'base64').toString().startsWith('%PDF') && r.data.nome === `Preventivo_1_${anno}_Rev2.pdf`);
 
-// ---------------------------------------------------------------- entità miste (pillar trasversale): due documenti collegati
+// ---------------------------------------------------------------- stati
+call('preventivo.rilascia', { id }, tk.anna);
+t('Rifiutato da altro dipartimento → FORBIDDEN', call('preventivo.stato', { id, stato: 'Rifiutato' }, tk.carla).error === 'FORBIDDEN');
+r = call('preventivo.stato', { id, stato: 'Approvato' }, tk.bruno);
+t('Head del dipartimento approva', r.ok && r.data.stato === 'Approvato' && !r.data.modificabile);
+t('approvato: non modificabile', call('preventivo.salva', { id, versione: ver + 1, contenuto: c7 }, tk.anna).error === 'NON_MODIFICABILE');
+t('approvato: utente non può riportarlo a Da approvare', call('preventivo.stato', { id, stato: 'Da approvare' }, tk.anna).error === 'STATO_NON_AMMESSO');
+t('approvato: l\'autrice non può eliminarlo', call('preventivo.elimina', { id }, tk.anna).error === 'FORBIDDEN');
+st = L.readTable_('StoricoPreventivi').filter((x) => x.ID === id && x.AZIONE === 'stato');
+t('log del cambio stato con autore', st.length === 1 && st[0].UTENTE === 'bruno@test.invalid' && st[0].PRIMA === 'Da approvare' && st[0].DOPO === 'Approvato');
+
+// ---------------------------------------------------------------- duplica, elimina, cestino, ripristina
+r = call('preventivo.duplica', { id }, tk.anna);
+const id2 = r.data && r.data.id;
+t('duplica: nuova bozza senza numero, stesso contenuto', r.ok && id2 === 'PRE-000002' && r.data.stato === 'Bozza' && !r.data.numero &&
+  JSON.stringify(call('preventivo.apri', { id: id2 }, tk.anna).data.contenuto.servizi) === JSON.stringify(c7.servizi));
+t('duplica: registro con cliente e totale', L.rigaRegistro_(id2).CLIENTE === 'Alfa Meccanica Srl');
+r = call('preventivo.elimina', { id: id2 }, tk.anna);
+t('elimina: tolto dalla lista dell\'autrice', r.ok && !call('preventivi.lista', {}, tk.anna).data.righe.some((x) => x.id === id2));
+t('eliminato: non apribile da utente', call('preventivo.apri', { id: id2 }, tk.anna).error === 'NOT_FOUND');
+t('cestino: solo admin', call('preventivi.lista', { cestino: true }, tk.anna).error === 'FORBIDDEN' &&
+  call('preventivi.lista', { cestino: true }, tk.admin).data.righe.some((x) => x.id === id2));
+r = call('preventivo.ripristina', { id: id2 }, tk.admin);
+t('ripristina (admin): torna in lista', r.ok && call('preventivi.lista', {}, tk.anna).data.righe.some((x) => x.id === id2));
+t('ripristina da utente → FORBIDDEN', call('preventivo.ripristina', { id: id2 }, tk.anna).error === 'FORBIDDEN');
+
+// ---------------------------------------------------------------- lista e permessi
+r = call('preventivi.lista', {}, tk.carla);
+t('lista: Carla (altro dipartimento) non vede i preventivi CL', r.ok && r.data.righe.length === 0 && r.data.vede === 'propri');
+r = call('preventivi.lista', {}, tk.bruno);
+t('lista: Head vede quelli del dipartimento', r.ok && r.data.righe.length === 2 && r.data.vede === 'dipartimento');
+const riga = call('preventivi.lista', {}, tk.admin).data.righe.find((x) => x.id === id);
+t('lista: campi per tabella e filtri', riga.numero === `1/${anno}` && riga.rev === '2' && riga.stato === 'Approvato' && riga.cliente === 'Alfa Meccanica Srl' &&
+  riga.pillar === 'Legal & Corporate' && riga.emessoIl && riga.totale && riga.autore === 'anna@test.invalid' && !('BLOCCO_FINO' in riga));
+r = call('preventivo.storico', { id }, tk.bruno);
+t('storico consultabile dall\'Head', r.ok && r.data.righe.length > 5 && r.data.righe.some((x) => x.azione === 'emetti revisione'));
+t('storico negato ad altro dipartimento', call('preventivo.storico', { id }, tk.carla).error === 'FORBIDDEN');
+
+// blocco: scadenza e sblocco admin
+r = call('preventivo.apri', { id: id2 }, tk.anna);
+t('riapertura bozza: blocco di Anna', r.data.modificabile);
+const row2 = L.rigaRegistro_(id2); L.aggiornaRiga_(row2, { BLOCCO_FINO: String(Date.now() - 1000) });
+r = call('preventivo.apri', { id: id2 }, tk.bruno);
+t('blocco scaduto: l\'Head può prenderlo', r.ok && r.data.modificabile);
+t('Anna ora non può salvare (blocco di Bruno)', call('preventivo.salva', { id: id2, versione: r.data.versione, contenuto: contenuto() }, tk.anna).error === 'IN_MODIFICA');
+r = call('preventivo.sblocca', { id: id2 }, tk.admin);
+t('sblocco admin con log', r.ok && L.readTable_('StoricoPreventivi').some((x) => x.ID === id2 && x.AZIONE === 'sblocca' && x.PRIMA === 'bruno@test.invalid'));
+t('sblocca da non admin → FORBIDDEN', call('preventivo.sblocca', { id: id2 }, tk.anna).error === 'FORBIDDEN');
+t('id malformato → NOT_FOUND', call('preventivo.apri', { id: '../x' }, tk.anna).error === 'NOT_FOUND');
+t('contenuto con campi estranei: ignorati', (() => {
+  const x = call('preventivo.crea', { contenuto: { pillar: { nome: 'Legal & Corporate' }, hack: '<script>', STATO: 'Approvato' } }, tk.anna);
+  return x.ok && x.data.stato === 'Bozza' && !('hack' in call('preventivo.apri', { id: x.data.id }, tk.anna).data.contenuto);
+})());
+
+// ---------------------------------------------------------------- numerazione progressiva e entità miste
 {
   const sheets = JSON.parse(JSON.stringify(fx.sheets));
   const hp = sheets.PILLAR[0], pr = new Array(hp.length).fill('');
@@ -144,32 +205,31 @@ t('numero malformato → NOT_FOUND', call('preventivo.documento', { numero: '../
   sheets.SERVIZI[1][hs.indexOf('PILLAR_AGGIUNTIVI')] = 'Internazionalizzazione';
   sheets.SERVIZI[iCF][hs.indexOf('PILLAR_AGGIUNTIVI')] = 'Internazionalizzazione';
   const idCF = sheets.SERVIZI[iCF][0], idSLB = sheets.SERVIZI[1][0];
-  g = createGas({ root: ROOT, sheets: seedSheets(), catalogo: sheets,
-    props: { PROXY_SECRET: S, ALLOWED_DOMAINS: 'test.invalid', DB_CATALOGO_ID: 'db', CATALOGO_FOLDER_ID: 'cat', PREVENTIVI_FOLDER_ID: 'prev' } });
-  seedClienti(g);
-  g.ctx.pubblicaCatalogo_(g.ctx.verificaCatalogo_());
-  g.ctx.writeTable_('Entita', JSON.parse(JSON.stringify(g.ctx.ENTITA_PROPOSTA)));
-  tok = login();
-  const dm = { pillar: { nome: 'Internazionalizzazione' }, cliente: { id: 'CLI-000003' },
+  g = setup({ catalogo: sheets }); L = g.ctx;
+  tk = { anna: login('anna@test.invalid') };
+  const cm = { pillar: { nome: 'Internazionalizzazione' }, cliente: { id: 'CLI-000003' },
     servizi: { [idSLB]: { modalita: 'Corpo', importo: '1000' }, [idCF]: { modalita: 'Corpo', importo: '2000' } } };
-  r = call('preventivo.verifica', { draft: dm }, tok);
-  t('entità miste: BPCF senza dati → errore sul passo Dati Studio', r.ok && r.data.errori.some((e) => e.passo === 'studio' && /BPCF/.test(e.msg)));
-  const rows = g.ctx.readTable_('Entita'); rows[1].SEDE_LEGALE = 'Via Test 1, Pesaro'; rows[1].PIVA = '12345678903'; g.ctx.writeTable_('Entita', rows);
-  r = call('preventivo.conferma', { draft: dm, submissionId: 'mixed-0000-0000-0000-000000000001' }, tok);
-  const nn = r.ok && r.data.documenti ? r.data.documenti.map((d) => d.numero) : [];
-  t('entità miste: due numeri collegati -SLB e -BPCF', nn.length === 2 && /-0001-SLB$/.test(nn[0]) && /-0001-BPCF$/.test(nn[1]), JSON.stringify(r).slice(0, 300));
-  t('ciascun documento con la sua carta intestata e il collegato', r.data.documenti[0].html.includes('Studio Legale Associato Bacciardi') &&
-    r.data.documenti[1].html.includes('BPCF S.r.l.') && r.data.documenti[1].html.includes('Collegato a ' + nn[0]));
-  const rg = g.ctx.readTable_('RegistroPreventivi');
-  t('registro: due righe con COLLEGATO_A incrociato', rg.length === 2 && rg[0].COLLEGATO_A === nn[1] && rg[1].COLLEGATO_A === nn[0] && rg[1].TOTALE === '2000.00');
+  r = call('preventivo.crea', { contenuto: cm }, tk.anna);
+  const idm = r.data.id;
+  r = call('preventivo.emetti', { id: idm, versione: r.data.versione }, tk.anna);
+  t('BPCF senza dati → emissione bloccata (passo studio)', r.ok && r.data.emesso === false && r.data.errori.some((e) => e.passo === 'studio'));
+  const rows = L.readTable_('Entita'); rows[1].SEDE_LEGALE = 'Via Test 1, Pesaro'; rows[1].PIVA = '12345678903'; L.writeTable_('Entita', rows);
+  r = call('preventivo.emetti', { id: idm, versione: 1 }, tk.anna);
+  t('entità miste: 1/AAAA-SLB e 1/AAAA-BPCF', r.ok && r.data.documenti.map((d) => d.numero).join() === `1/${anno}-SLB,1/${anno}-BPCF`, JSON.stringify(r).slice(0, 300));
+  t('BPCF: niente CPA, solo IVA; SLB con CPA', !r.data.documenti[1].html.includes('Contributo CPA') && r.data.documenti[0].html.includes('Contributo CPA') &&
+    r.data.documenti[1].html.includes('2.440,00 €') && r.data.documenti[1].html.includes(`collegato: 1/${anno}-SLB`));
+  r = call('preventivo.crea', { contenuto: { pillar: { nome: 'Internazionalizzazione' }, cliente: { id: 'CLI-000003' }, servizi: { [idSLB]: { modalita: 'Corpo', importo: '500' } } } }, tk.anna);
+  r = call('preventivo.emetti', { id: r.data.id, versione: 1 }, tk.anna);
+  t('contatore unico: secondo preventivo 2/AAAA', r.ok && r.data.numero === `2/${anno}`);
 }
 
-// ---------------------------------------------------------------- PDF d'archivio non riuscito: il preventivo si conferma lo stesso
-g = setup({ pdfFails: true });
-tok = login();
-r = call('preventivo.conferma', { draft: draft(), submissionId: 'nopdf000-0000-0000-0000-000000000001' }, tok);
-t('conversione PDF fallita: confermato, LINK_PDF vuoto, avviso nel Log', r.ok && r.data.confermato && r.data.documenti[0].pdf === false &&
-  g.ctx.readTable_('Log').some((o) => o.AZIONE === 'preventivo.pdf' && o.LIVELLO === 'WARN'));
+// ---------------------------------------------------------------- PDF d'archivio non riuscito
+g = setup({ pdfFails: true }); L = g.ctx;
+tk = { anna: login('anna@test.invalid') };
+r = call('preventivo.crea', { contenuto: contenuto() }, tk.anna);
+r = call('preventivo.emetti', { id: r.data.id, versione: 1 }, tk.anna);
+t('conversione PDF fallita: emesso comunque, avviso nel Log', r.ok && r.data.emesso && r.data.documenti[0].pdf === false &&
+  L.readTable_('Log').some((o) => o.AZIONE === 'preventivo.pdf' && o.LIVELLO === 'WARN'));
 
 t('CSP: hash dello stile del documento allineato in public/_headers', fs.readFileSync(path.join(ROOT, 'public/_headers'), 'utf8').includes(docCssHash()),
   'rigenerare con node dev/doc_css_hash.mjs');

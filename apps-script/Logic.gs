@@ -28,9 +28,9 @@ function otpFromRandomHex_(hex) {
   return String(n % 1000000).padStart(6, '0');
 }
 
-/** Numero preventivo PRV-AAAA-NNNN (+ suffisso entità se preventivi collegati, decisione F). */
+/** Numero preventivo N/AAAA (+ suffisso entità se preventivi collegati, decisione F): 12/2026, 12/2026-SLB. */
 function formatPreventivoNumber_(year, n, suffix) {
-  return 'PRV-' + year + '-' + String(n).padStart(4, '0') + (suffix ? '-' + suffix : '');
+  return n + '/' + year + (suffix ? '-' + suffix : '');
 }
 
 /** Converte le righe di un foglio (prima riga = intestazioni) in oggetti. */
@@ -1019,34 +1019,75 @@ function fmtData_(iso) {
   return Number(p[2]) + ' ' + MESI_[Number(p[1]) - 1] + ' ' + p[0];
 }
 
+
+/** '2026-12-02' → '02/12/2026'. */
+function fmtDataBreve_(iso) {
+  var p = String(iso || '').slice(0, 10).split('-');
+  return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : '';
+}
+
+/** Campi del cliente copiati sul preventivo e correggibili solo lì (decisione V10). */
+var CLIENTE_CAMPI = ['denominazione', 'indirizzo', 'cap', 'citta', 'provincia', 'paese', 'piva', 'cf', 'email', 'telefono'];
+
+/** Dati del cliente dall'anagrafica (riga Clienti) nel formato del preventivo. */
+function clienteDaAnagrafica_(row) {
+  return { denominazione: clienteLabel_(row), indirizzo: row.INDIRIZZO || '', cap: row.CAP || '', citta: row.CITTA || '',
+    provincia: row.PROVINCIA || '', paese: row.PAESE || '', piva: row.PIVA || '', cf: row.CF || '', email: row.EMAIL || '',
+    telefono: row.TELEFONO || '' };
+}
+
+function pct_(v, campo, err) {
+  var n = parseNum_(v);
+  if (n === null) return 0;
+  if (isNaN(n) || n > 100) { err(campo + ': percentuale non valida (0–100).'); return 0; }
+  return n;
+}
+
 /**
- * Compone il preventivo dalla bozza. ctx = {cliente (riga Clienti o null), referenti (righe del cliente),
- * entita {ENTITA: riga}, utente {email, nome, cognome, dip}, oggi 'AAAA-MM-GG', testi {oggetto, intro, chiusura, notaImporti}}.
- * Ritorna {errori: [{passo, msg}], avvisi: [], documenti: [...], totali, note, pillar, versione}.
- * passo = id del passo del portale da correggere (pillar, cliente, ambito, servizi, note, studio).
+ * Compone il preventivo dal contenuto salvato (o in modifica). Ricontrolla TUTTO contro il catalogo pubblicato e
+ * ricalcola i totali (decisione V11): riga = lordo − sconto di riga %; documento (entità) = somma righe − sconto
+ * totale %, + CPA % (solo entità in cpaEntita) + IVA % su (imponibile + CPA). Gli importi T&M sono intervalli min–max.
+ * ctx = {cliente (riga Clienti o null), referenti, entita {ENTITA: riga}, utente {email, nome, cognome, dip}, oggi,
+ *        aliquote {cpa, iva, cpaEntita: []}}.
+ * Ritorna {errori: [{passo, msg}], avvisi, documenti, totali, note, cliente, referente, oggetto, ...}.
  */
 function componiPreventivo_(cat, draft, ctx) {
   var E = [], W = [];
   var err = function (passo, msg) { E.push({ passo: passo, msg: msg }); };
   var d = draft && typeof draft === 'object' ? draft : {};
+  var str = function (v, max) { return cleanText_(v === null || v === undefined ? '' : v, max); };
+  var lim = function (v, max, passo, campo) {
+    var t = String(v === null || v === undefined ? '' : v);
+    if (t.length > max) err(passo, campo + ': massimo ' + max + ' caratteri.');
+    return str(t, max);
+  };
   var pillar = d.pillar && typeof d.pillar === 'object' ? String(d.pillar.nome || '') : '';
   var sp = pillar ? serviziPillar_(cat, pillar) : null;
   if (!pillar) err('pillar', 'Pillar non scelto.');
   else if (!sp) err('pillar', 'Il pillar "' + pillar + '" non è più disponibile nel catalogo pubblicato.');
-  // cliente e referente
+  // cliente (anagrafica + correzioni fatte sul preventivo) e referente
   var cli = null, ref = null;
-  if (!d.cliente || !d.cliente.id) err('cliente', 'Cliente non scelto.');
+  var idc = d.cliente && d.cliente.id ? String(d.cliente.id) : '';
+  if (!idc) err('cliente', 'Cliente non scelto.');
   else if (!ctx.cliente) err('cliente', 'Il cliente scelto non è più in anagrafica: cercalo di nuovo.');
   else {
-    cli = ctx.cliente;
+    cli = clienteDaAnagrafica_(ctx.cliente);
+    cli.id = idc;
+    var ov = d.cliente.dati && typeof d.cliente.dati === 'object' ? d.cliente.dati : {};
+    CLIENTE_CAMPI.forEach(function (k) {
+      if (Object.prototype.hasOwnProperty.call(ov, k)) cli[k] = lim(ov[k], LIMITI_TESTO.cliente, 'preventivo', 'Cliente – ' + k);
+    });
+    if (!cli.denominazione) err('preventivo', 'Il nome del cliente non può essere vuoto.');
     if (d.referente) {
       ref = (ctx.referenti || []).filter(function (r) { return r.ID_REFERENTE === String(d.referente); })[0] || null;
       if (!ref) err('cliente', 'Il referente scelto non è più collegato al cliente: sceglilo di nuovo.');
     }
   }
-  // note
+  var oggetto = lim(d.oggetto, LIMITI_TESTO.oggetto, 'preventivo', 'Oggetto');
+  var oggettoInterno = lim(d.oggettoInterno, LIMITI_TESTO.oggettoInterno, 'preventivo', 'Oggetto interno');
   var note = sanitizeNote_(d.note || '');
-  if (note.lunghezza > NOTE_MAX) err('note', 'Le note superano ' + NOTE_MAX + ' caratteri (' + note.lunghezza + ').');
+  if (note.lunghezza > NOTE_MAX) err('preventivo', 'Le note superano ' + NOTE_MAX + ' caratteri (' + note.lunghezza + ').');
+  var scontoTot = pct_(d.scontoTotale, 'Sconto sul totale', function (m) { err('preventivo', m); });
   // servizi
   var sel = d.servizi && typeof d.servizi === 'object' ? d.servizi : {};
   var ids = Object.keys(sel);
@@ -1056,46 +1097,52 @@ function componiPreventivo_(cat, draft, ctx) {
     var byId = {};
     sp.servizi.forEach(function (s, i) { byId[s.id] = { s: s, ord: i }; });
     ids.forEach(function (id) {
-      var x = byId[id], c = sel[id] || {};
+      var x = byId[id], c = sel[id] && typeof sel[id] === 'object' ? sel[id] : {};
       if (!x) { err('servizi', 'Il servizio ' + id + ' non è più disponibile nel pillar: toglilo.'); return; }
-      var s = x.s, nome = s.nome;
+      var s = x.s, nome = s.nome, ok = true;
+      var e1 = function (m) { err('servizi', nome + ': ' + m); ok = false; };
       var mod = String(c.modalita || '');
-      if (s.modalita.indexOf(mod) < 0) { err('servizi', nome + ': modalità non ammessa (' + (mod || 'vuota') + ').'); return; }
-      // attività opzionali
+      if (s.modalita.indexOf(mod) < 0) { e1('modalità non ammessa (' + (mod || 'vuota') + ').'); return; }
       var opzAmm = {};
       s.attivita.forEach(function (a) { if (a.quando !== 'Sempre') opzAmm[a.id] = a; });
-      var opz = [], okOpz = true;
+      var opz = [];
       Object.keys(c.opz && typeof c.opz === 'object' ? c.opz : {}).forEach(function (aid) {
         var a = opzAmm[aid];
-        if (!a) { err('servizi', nome + ': attività opzionale non valida (' + aid + ').'); okOpz = false; return; }
+        if (!a) { e1('attività opzionale non valida (' + aid + ').'); return; }
         var q = parseNum_(c.opz[aid]);
         if (q === null) q = a.qta || 1;
-        if (isNaN(q) || q <= 0) { err('servizi', nome + ': quantità non valida per "' + a.testo + '".'); okOpz = false; return; }
+        if (isNaN(q) || q <= 0) { e1('quantità non valida per "' + a.testo + '".'); return; }
         opz.push({ id: a.id, testo: a.testo, qta: q, unita: a.unita });
       });
-      var r = { id: s.id, ord: x.ord, nome: nome, ambito: s.ambito, descrizione: s.descrizione, escluso: s.escluso,
-        entita: s.entita, dip: s.dip, dipNome: s.dipNome, head: s.head, modalita: mod,
+      var sconto = pct_(c.sconto, 'sconto', e1);
+      var desc = c.descrizione === undefined || c.descrizione === null ? s.descrizione
+        : lim(c.descrizione, LIMITI_TESTO.descrizione, 'servizi', nome + ' – descrizione');
+      var r = { id: s.id, ord: x.ord, nome: nome, ambito: s.ambito, descrizione: desc, mostraDescrizione: !!c.mostraDescrizione,
+        escluso: s.escluso, entita: s.entita, dip: s.dip, dipNome: s.dipNome, head: s.head, modalita: mod, sconto: sconto,
         incluse: s.attivita.filter(function (a) { return a.quando === 'Sempre'; }).map(function (a) { return a.testo; }),
         opzionali: opz };
       if (mod === 'Corpo') {
         var imp = parseNum_(c.importo);
-        if (imp === null) { err('servizi', nome + ': importo a corpo mancante.'); return; }
-        if (isNaN(imp)) { err('servizi', nome + ': importo a corpo non valido.'); return; }
+        if (imp === null) { e1('importo a corpo mancante.'); return; }
+        if (isNaN(imp)) { e1('importo a corpo non valido.'); return; }
         if (imp === 0) W.push(nome + ': importo a corpo pari a zero.');
-        r.importo = round2_(imp); r.min = r.importo; r.max = r.importo;
+        r.importo = round2_(imp); r.lordoMin = r.importo; r.lordoMax = r.importo;
       } else {
         var t = parseNum_(c.tariffa), a1 = parseNum_(c.oreMin), a2 = parseNum_(c.oreMax);
-        if (t === null || a1 === null || a2 === null) { err('servizi', nome + ': tariffa e ore (min e max) obbligatorie in Time & Material.'); return; }
-        if (isNaN(t) || isNaN(a1) || isNaN(a2)) { err('servizi', nome + ': tariffa o ore non valide.'); return; }
-        if (a2 < a1) { err('servizi', nome + ': ore massime inferiori alle minime.'); return; }
+        if (t === null || a1 === null || a2 === null) { e1('tariffa e ore (min e max) obbligatorie in Time & Material.'); return; }
+        if (isNaN(t) || isNaN(a1) || isNaN(a2)) { e1('tariffa o ore non valide.'); return; }
+        if (a2 < a1) { e1('ore massime inferiori alle minime.'); return; }
         r.tariffa = round2_(t); r.oreMin = round2_(a1); r.oreMax = round2_(a2);
-        r.min = round2_(t * a1); r.max = round2_(t * a2);
+        r.lordoMin = round2_(t * a1); r.lordoMax = round2_(t * a2);
       }
-      if (okOpz) righe.push(r);
+      r.min = round2_(r.lordoMin * (1 - sconto / 100));
+      r.max = round2_(r.lordoMax * (1 - sconto / 100));
+      if (ok) righe.push(r);
     });
   }
   righe.sort(function (a, b) { return a.ord - b.ord; });
-  // entità (carta intestata) e firmatari
+  // documenti per entità (decisione F), totali con CPA e IVA
+  var al = ctx.aliquote || { cpa: 4, iva: 22, cpaEntita: ['SLB'] };
   var dipHead = {};
   (cat.dipartimenti || []).forEach(function (x) { dipHead[x.COD] = x; });
   var capDip = ctx.utente && ctx.utente.dip ? ctx.utente.dip : '';
@@ -1105,114 +1152,134 @@ function componiPreventivo_(cat, draft, ctx) {
     if (!perEnt[r.entita]) { perEnt[r.entita] = []; ordEnt.push(r.entita); }
     perEnt[r.entita].push(r);
   });
+  var pag = d.pagamento && typeof d.pagamento === 'object' ? d.pagamento : {};
   var documenti = ordEnt.map(function (en) {
     var row = (ctx.entita || {})[en] || null;
     var manca = ENTITA_OBBLIGATORI.filter(function (k) { return !row || !String(row[k] || '').trim(); });
     if (manca.length) err('studio', 'Dati di "' + en + '" incompleti nel foglio Entita (' + manca.join(', ') + '): li completa l\'amministratore.');
     var rr = perEnt[en];
-    var tot = { corpo: 0, tmMin: 0, tmMax: 0 };
-    rr.forEach(function (r) { if (r.modalita === 'Corpo') tot.corpo += r.min; else { tot.tmMin += r.min; tot.tmMax += r.max; } });
-    tot.corpo = round2_(tot.corpo); tot.tmMin = round2_(tot.tmMin); tot.tmMax = round2_(tot.tmMax);
-    tot.min = round2_(tot.corpo + tot.tmMin); tot.max = round2_(tot.corpo + tot.tmMax);
+    var t = { lordoMin: 0, lordoMax: 0, subMin: 0, subMax: 0 };
+    rr.forEach(function (r) { t.lordoMin += r.lordoMin; t.lordoMax += r.lordoMax; t.subMin += r.min; t.subMax += r.max; });
+    t.scontoTotale = scontoTot;
+    t.imponibileMin = round2_(t.subMin * (1 - scontoTot / 100));
+    t.imponibileMax = round2_(t.subMax * (1 - scontoTot / 100));
+    t.scontoMin = round2_(t.lordoMin - t.imponibileMin);
+    t.scontoMax = round2_(t.lordoMax - t.imponibileMax);
+    t.cpa = (al.cpaEntita || []).indexOf(en) >= 0 ? al.cpa : 0;
+    t.cpaMin = round2_(t.imponibileMin * t.cpa / 100);
+    t.cpaMax = round2_(t.imponibileMax * t.cpa / 100);
+    t.iva = al.iva;
+    t.ivaMin = round2_((t.imponibileMin + t.cpaMin) * al.iva / 100);
+    t.ivaMax = round2_((t.imponibileMax + t.cpaMax) * al.iva / 100);
+    t.totaleMin = round2_(t.imponibileMin + t.cpaMin + t.ivaMin);
+    t.totaleMax = round2_(t.imponibileMax + t.cpaMax + t.ivaMax);
+    ['lordoMin', 'lordoMax', 'subMin', 'subMax'].forEach(function (k) { t[k] = round2_(t[k]); });
     var refs = {}, referenti = [];
-    rr.forEach(function (r) {
-      if (!refs[r.dip]) { refs[r.dip] = true; referenti.push({ dip: r.dip, dipNome: r.dipNome, head: r.head }); }
-    });
-    return { entita: en, entitaDati: row || { ENTITA: en }, servizi: rr, totali: tot, referenti: referenti };
+    rr.forEach(function (r) { if (!refs[r.dip]) { refs[r.dip] = true; referenti.push({ dip: r.dip, dipNome: r.dipNome, head: r.head }); } });
+    var pp = pag[en] && typeof pag[en] === 'object' ? pag[en] : {};
+    var pagamento = {
+      testo: pp.testo !== undefined ? lim(pp.testo, LIMITI_TESTO.pagamento, 'preventivo', 'Pagamento ' + en) : str((row || {}).PAGAMENTO, 300),
+      iban: pp.iban !== undefined ? lim(pp.iban, LIMITI_TESTO.iban, 'preventivo', 'IBAN ' + en) : str((row || {}).IBAN, 40)
+    };
+    var ib = pagamento.iban.replace(/\s/g, '').toUpperCase();
+    if (ib && !/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(ib)) err('preventivo', 'IBAN di ' + en + ' non valido.');
+    return { entita: en, entitaDati: row || { ENTITA: en }, servizi: rr, totali: t, referenti: referenti, pagamento: pagamento };
   });
-  var totali = { corpo: 0, tmMin: 0, tmMax: 0, min: 0, max: 0 };
+  var totali = { imponibileMin: 0, imponibileMax: 0, totaleMin: 0, totaleMax: 0 };
   documenti.forEach(function (x) { Object.keys(totali).forEach(function (k) { totali[k] = round2_(totali[k] + x.totali[k]); }); });
+  // compatibilità con chi legge min/max
+  totali.min = totali.imponibileMin; totali.max = totali.imponibileMax;
   return {
     errori: E, avvisi: W, documenti: documenti, totali: totali, pillar: pillar, versione: cat.versione,
-    note: note, capofila: capofila, oggi: ctx.oggi, testi: ctx.testi || {},
-    cliente: cli ? {
-      id: cli.ID_CLIENTE, denominazione: clienteLabel_(cli), tipo: cli.TIPO, piva: cli.PIVA, cf: cli.CF,
-      indirizzo: cli.INDIRIZZO, cap: cli.CAP, citta: cli.CITTA, provincia: cli.PROVINCIA, paese: cli.PAESE
-    } : null,
-    referente: ref ? { id: ref.ID_REFERENTE, nome: cleanText_([ref.NOME, ref.COGNOME].join(' ')) } : null,
+    ambiti: uniq_(righe.map(function (r) { return r.ambito; })),
+    note: note, capofila: capofila, oggi: ctx.oggi, oggetto: oggetto, oggettoInterno: oggettoInterno,
+    cliente: cli, referente: ref ? { id: ref.ID_REFERENTE, nome: cleanText_([ref.NOME, ref.COGNOME].join(' ')) } : null,
     utente: ctx.utente ? { email: ctx.utente.email, nome: cleanText_([ctx.utente.nome, ctx.utente.cognome].join(' ')) } : null
   };
 }
 
-/** Numeri dei documenti: uno solo → PRV-AAAA-NNNN; più entità → PRV-AAAA-NNNN-SLB, -BPCF… (decisione F). */
+/** Numeri dei documenti: uno solo → 12/2026; più entità → 12/2026-SLB, 12/2026-BPCF (decisione F). */
 function numeriDocumenti_(base, documenti) {
   return documenti.map(function (x) {
     return documenti.length > 1 ? base + '-' + (ENTITA_SUFFISSO[x.entita] || String(x.entita).replace(/[^A-Za-z0-9]/g, '').toUpperCase()) : base;
   });
 }
 
+/** Etichetta di numero con revisione: "12/2026" oppure "12/2026 Rev 2". */
+function numeroRev_(numero, rev) { return numero + (Number(rev) > 1 ? ' Rev ' + rev : ''); }
+
 /**
- * Documento HTML A4 di un'entità del preventivo p (risultato di componiPreventivo_).
- * opt = {i: indice documento, numero, collegati: [altri numeri], bozza: true/false}.
+ * Documento HTML A4 compatto (decisione V13, modello del PDF di riferimento) di un'entità del preventivo p.
+ * opt = {i, numero, rev, data 'AAAA-MM-GG', collegati: [numeri], bozza}.
  */
 function htmlPreventivo_(p, opt) {
-  var doc = p.documenti[opt.i], e = doc.entitaDati || {}, t = p.testi || {};
-  var h = [], esc = escHtml_;
-  var br = function (list) { return list.filter(function (x) { return x; }).map(esc).join('<br>'); };
-  h.push('<!doctype html><html lang="it"><head><meta charset="utf-8"><title>' + esc(opt.numero || 'Bozza di preventivo') +
+  var doc = p.documenti[opt.i], e = doc.entitaDati || {}, t = doc.totali, esc = escHtml_;
+  var h = [], c = p.cliente || {};
+  var nz = function (l) { return l.filter(function (x) { return x; }); };
+  var etichetta = opt.numero ? 'nr. ' + numeroRev_(opt.numero, opt.rev) + ' del ' + fmtDataBreve_(opt.data || p.oggi) : 'BOZZA del ' + fmtDataBreve_(p.oggi);
+  h.push('<!doctype html><html lang="it"><head><meta charset="utf-8"><title>' + esc(opt.numero ? 'Preventivo ' + numeroRev_(opt.numero, opt.rev) : 'Bozza di preventivo') +
     '</title><style>' + DOC_CSS + '</style></head><body><div class="foglio">');
-  // intestazione (carta intestata)
-  var contatti = [e.TELEFONO ? 'Tel. ' + e.TELEFONO : '', e.EMAIL, e.PEC ? 'PEC ' + e.PEC : '', e.SITO].filter(function (x) { return x; }).join(' · ');
+  // intestazione: logo | emittente + numero
   h.push('<table class="intest"><tr><td class="logo"><img src="data:image/png;base64,' + LOGO_PNG_B64 + '" alt="Bacciardi Partners"></td>' +
     '<td class="ent"><b>' + esc(e.RAGIONE_SOCIALE || e.ENTITA || '') + '</b><br>' +
-    br([e.SEDE_LEGALE, e.SEDI ? 'Sedi: ' + e.SEDI : '', [e.PIVA ? 'P.IVA ' + e.PIVA : '', e.CF && e.CF !== e.PIVA ? 'C.F. ' + e.CF : ''].filter(function (x) { return x; }).join(' · '), contatti]) +
-    '</td></tr></table>');
+    nz([esc(e.SEDE_LEGALE), esc(nz([e.PIVA ? 'P.IVA ' + e.PIVA : '', e.CF && e.CF !== e.PIVA ? 'C.F. ' + e.CF : '']).join(' – ')),
+      esc(nz([e.PEC ? 'PEC ' + e.PEC : '', e.TELEFONO ? 'Tel. ' + e.TELEFONO : '']).join(' – '))]).join('<br>') +
+    '<div class="numdoc"><span>PREVENTIVO</span> ' + esc(etichetta) + '</div></td></tr></table>');
   if (opt.bozza) h.push('<div class="bozza">BOZZA – ANTEPRIMA NON VALIDA COME OFFERTA</div>');
-  // destinatario e numero
-  var c = p.cliente || {};
-  var indirizzo = [c.indirizzo, [c.cap, c.citta, c.provincia ? '(' + c.provincia + ')' : ''].filter(function (x) { return x; }).join(' '),
-    c.paese && c.paese !== 'Italia' ? c.paese : ''];
-  var doc1 = c.piva ? 'P.IVA ' + c.piva : (c.cf ? 'C.F. ' + c.cf : '');
-  h.push('<table class="testa"><tr><td class="dest"><div class="lab">Spett.le</div><b>' + esc(c.denominazione || '') + '</b><br>' +
-    br(indirizzo.concat([doc1])) + (p.referente ? '<br>Alla cortese attenzione di ' + esc(p.referente.nome) : '') + '</td>' +
-    '<td class="num"><div class="lab">Preventivo</div><div class="n">' + esc(opt.numero || 'Bozza') + '</div>' +
-    esc(fmtData_(p.oggi)) + (opt.collegati && opt.collegati.length ? '<br>Collegato a ' + esc(opt.collegati.join(', ')) : '') +
-    '</td></tr></table>');
-  h.push('<h1>' + esc(t.oggetto || 'Proposta di servizi professionali') + '</h1>');
-  h.push('<p class="oggetto">' + esc(p.pillar) + (doc.servizi.length ? ' – ' + esc(uniq_(doc.servizi.map(function (s) { return s.ambito; })).join(', ')) : '') + '</p>');
-  if (t.intro) h.push('<p>' + esc(t.intro) + '</p>');
-  // servizi
+  // cliente: dati fiscali | destinatario
+  var fisc = nz([c.piva ? '<b>P.IVA</b> ' + esc(c.piva) : '', c.cf && c.cf !== c.piva ? '<b>CF</b> ' + esc(c.cf) : '',
+    c.telefono ? '<b>TEL.</b> ' + esc(c.telefono) : '', c.email ? '<b>EMAIL</b> ' + esc(c.email) : '']);
+  var ind = nz([esc(c.indirizzo), esc(nz([c.cap, c.citta, c.provincia ? '(' + c.provincia + ')' : '']).join(' ')),
+    c.paese && c.paese !== 'Italia' ? esc(c.paese) : '']);
+  h.push('<table class="cli"><tr><td class="fisc">' + fisc.join('<br>') + '</td><td class="dest"><div class="lab">Destinatario</div><b>' +
+    esc(c.denominazione || '') + '</b><br>' + ind.join('<br>') +
+    (p.referente ? '<br>Alla c.a. di ' + esc(p.referente.nome) : '') + '</td></tr></table>');
+  // oggetto
+  var ogg = p.oggetto || ('Proposta di servizi professionali – ' + p.pillar);
+  h.push('<div class="ogg"><div class="lab">Oggetto</div><b>' + esc(ogg) + '</b>' +
+    (opt.collegati && opt.collegati.length ? '<div class="coll">Preventivo collegato: ' + esc(opt.collegati.join(', ')) + '</div>' : '') + '</div>');
+  // tabella servizi
+  h.push('<table class="righe"><tr><th class="n">#</th><th>Descrizione</th><th class="mod">Modalità</th><th class="imp">Importo</th></tr>');
   doc.servizi.forEach(function (s, i) {
-    h.push('<div class="srv"><h2>' + (i + 1) + '. ' + esc(s.nome) + '</h2>');
-    if (s.descrizione) h.push('<p>' + esc(s.descrizione) + '</p>');
-    if (s.incluse.length) {
-      h.push('<div class="lab">Attività previste</div><ul>' + s.incluse.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>');
-    }
-    if (s.opzionali.length) {
-      h.push('<div class="lab">Attività aggiuntive richieste</div><ul>' + s.opzionali.map(function (o) {
-        return '<li>' + esc(o.testo) + (o.qta !== 1 ? ' (' + esc(fmtNum_(o.qta)) + (o.unita ? ' ' + esc(o.unita.toLowerCase()) : '') + ')' : '') + '</li>';
-      }).join('') + '</ul>');
-    }
-    if (s.escluso) h.push('<div class="lab">Non incluso</div><p>' + esc(senzaCodici_(s.escluso)) + '</p>');
-    h.push('<div class="econ">' + (s.modalita === 'Corpo'
-      ? 'Corrispettivo a corpo: <b>' + esc(fmtEuro_(s.importo)) + '</b>'
-      : 'Time &amp; Material: tariffa oraria <b>' + esc(fmtEuro_(s.tariffa)) + '</b>, impegno stimato ' +
-        esc(s.oreMin === s.oreMax ? fmtNum_(s.oreMin) : fmtNum_(s.oreMin) + '–' + fmtNum_(s.oreMax)) + ' ore, budget stimato <b>' +
-        esc(fmtRangeEuro_(s.min, s.max)) + '</b>') + '</div></div>');
+    var sub = [];
+    if (s.mostraDescrizione && s.descrizione) sub.push(esc(s.descrizione));
+    if (s.opzionali.length) sub.push('Comprende anche: ' + s.opzionali.map(function (o) {
+      return esc(o.testo) + (o.qta !== 1 ? ' (' + esc(fmtNum_(o.qta)) + (o.unita ? ' ' + esc(o.unita.toLowerCase()) : '') + ')' : '');
+    }).join('; ') + '.');
+    if (s.modalita !== 'Corpo') sub.push('Tariffa ' + esc(fmtEuro_(s.tariffa)) + '/h, impegno stimato ' +
+      esc(s.oreMin === s.oreMax ? fmtNum_(s.oreMin) : fmtNum_(s.oreMin) + '–' + fmtNum_(s.oreMax)) + ' ore.');
+    if (s.sconto) sub.push('Sconto ' + esc(fmtNum_(s.sconto)) + '% (importo pieno ' + esc(fmtRangeEuro_(s.lordoMin, s.lordoMax)) + ').');
+    h.push('<tr><td class="n">' + (i + 1) + '</td><td><b>' + esc(s.nome) + '</b>' + (sub.length ? '<div class="sub">' + sub.join('<br>') + '</div>' : '') +
+      '</td><td class="mod">' + (s.modalita === 'Corpo' ? 'A corpo' : 'Time &amp; Material') + '</td><td class="imp">' +
+      esc(fmtRangeEuro_(s.min, s.max)) + '</td></tr>');
   });
-  // riepilogo economico
-  h.push('<table class="riep"><tr><th>Servizio</th><th>Modalità</th><th class="imp">Importo</th></tr>');
-  doc.servizi.forEach(function (s, i) {
-    h.push('<tr><td>' + (i + 1) + '. ' + esc(s.nome) + '</td><td>' + (s.modalita === 'Corpo' ? 'A corpo' : 'Time &amp; Material') +
-      '</td><td class="imp">' + esc(fmtRangeEuro_(s.min, s.max)) + '</td></tr>');
-  });
-  h.push('<tr class="tot"><td colspan="2">Totale' + (doc.totali.min !== doc.totali.max ? ' (stima)' : '') + '</td><td class="imp">' +
-    esc(fmtRangeEuro_(doc.totali.min, doc.totali.max)) + '</td></tr></table>');
-  h.push('<p class="nota-imp">' + esc(t.notaImporti || '') + (doc.totali.tmMax > 0 ? ' Per i servizi in Time &amp; Material l\'importo indicato è una ' +
-    'stima: sarà fatturato il tempo effettivamente impiegato alla tariffa oraria indicata.' : '') + '</p>');
-  if (p.note && p.note.html) h.push('<div class="note">' + p.note.html + '</div>');
-  if (t.chiusura) h.push('<p class="chiusura">' + esc(t.chiusura) + '</p>');
-  // firme (decisioni A e H)
-  var cap = p.capofila || {};
-  h.push('<table class="firme"><tr><td><div class="ruolo">Per ' + esc(e.RAGIONE_SOCIALE || e.ENTITA || '') + '</div><div class="linea"></div>' +
-    esc(cap.head || '') + (cap.dipNome ? '<br><span class="ruolo">' + esc(cap.dipNome) + '</span>' : '') + '</td>' +
-    '<td><div class="ruolo">Per accettazione – il Cliente</div><div class="linea"></div>' + esc(c.denominazione || '') + '</td></tr></table>');
-  var altri = doc.referenti.filter(function (r) { return r.head && r.head !== cap.head; });
-  if (altri.length) {
-    h.push('<div class="refs">Referenti per i servizi: ' + altri.map(function (r) { return esc(r.head) + ' (' + esc(r.dipNome || r.dip) + ')'; }).join('; ') + '</div>');
+  h.push('</table>');
+  if (p.note && p.note.html) h.push('<div class="note"><div class="lab">Note</div>' + p.note.html + '</div>');
+  // pagamento | totali
+  var rng = function (a, b) { return esc(fmtRangeEuro_(a, b)); };
+  var tot = [];
+  if (t.scontoTotale) {
+    tot.push(['Totale servizi', rng(t.subMin, t.subMax)]);
+    tot.push(['Sconto ' + fmtNum_(t.scontoTotale) + '%', '– ' + rng(round2_(t.subMin - t.imponibileMin), round2_(t.subMax - t.imponibileMax))]);
   }
-  h.push('<div class="piede">' + esc([e.RAGIONE_SOCIALE, e.SEDE_LEGALE, e.PIVA ? 'P.IVA ' + e.PIVA : ''].filter(function (x) { return x; }).join(' · ')) +
-    (opt.numero ? ' · ' + esc(opt.numero) : '') + '</div>');
+  tot.push(['Imponibile', rng(t.imponibileMin, t.imponibileMax)]);
+  if (t.cpa) tot.push(['Contributo CPA ' + fmtNum_(t.cpa) + '%', rng(t.cpaMin, t.cpaMax)]);
+  tot.push(['IVA ' + fmtNum_(t.iva) + '%', rng(t.ivaMin, t.ivaMax)]);
+  h.push('<table class="piedi"><tr><td class="pag">' + (doc.pagamento.testo || doc.pagamento.iban
+    ? '<div class="lab">Modalità di pagamento</div><b>' + esc(doc.pagamento.testo) + '</b>' + (doc.pagamento.iban ? '<br>IBAN ' + esc(doc.pagamento.iban) : '') +
+      '<br>' + esc(e.RAGIONE_SOCIALE || '') : '') +
+    (t.totaleMin !== t.totaleMax ? '<div class="avv">Per i servizi in Time &amp; Material gli importi sono stime: si fattura il tempo effettivamente impiegato alla tariffa indicata.</div>' : '') +
+    '</td><td class="tot"><table>' + tot.map(function (x) { return '<tr><td>' + esc(x[0]) + '</td><td class="imp">' + x[1] + '</td></tr>'; }).join('') +
+    '</table><div class="grande">' + rng(t.totaleMin, t.totaleMax) + '</div><div class="lab">Totale' + (t.totaleMin !== t.totaleMax ? ' stimato' : '') +
+    '</div></td></tr></table>');
+  // firme
+  var cap = p.capofila || {};
+  var altri = doc.referenti.filter(function (r) { return r.head && r.head !== cap.head; });
+  h.push('<table class="firme"><tr><td><div class="lab">Per ' + esc(e.RAGIONE_SOCIALE || e.ENTITA || '') + '</div><div class="linea"></div>' +
+    esc(cap.head || '') + (altri.length ? '<div class="refs">Referenti: ' + altri.map(function (r) { return esc(r.head) + ' (' + esc(r.dipNome || r.dip) + ')'; }).join('; ') + '</div>' : '') +
+    '</td><td><div class="lab">Per accettazione – il Cliente</div><div class="linea"></div>' + esc(c.denominazione || '') + '</td></tr></table>');
+  h.push('<div class="piede"><span>' + esc(opt.numero ? 'Preventivo ' + etichetta : 'Bozza di preventivo') + '</span><span>' +
+    esc(nz([e.RAGIONE_SOCIALE, e.SITO, e.EMAIL]).join(' – ')) + '</span></div>');
   h.push('</div></body></html>');
   return h.join('');
 }
@@ -1223,3 +1290,58 @@ function senzaCodici_(s) {
 }
 
 function uniq_(list) { return list.filter(function (x, i) { return x && list.indexOf(x) === i; }); }
+
+/**
+ * Differenze tra due contenuti di preventivo per lo StoricoPreventivi (decisione V8): [[campo, prima, dopo]].
+ * nomi = {ID_SERVIZIO: nome} per scrivere righe leggibili.
+ */
+function diffContenuto_(a, b, nomi) {
+  a = a || {}; b = b || {}; nomi = nomi || {};
+  var out = [];
+  var txt = function (v) {
+    if (v === undefined || v === null) return '';
+    return (typeof v === 'object' ? JSON.stringify(v) : String(v)).slice(0, 500);
+  };
+  var cmp = function (campo, x, y) { if (txt(x) !== txt(y)) out.push([campo, txt(x), txt(y)]); };
+  var get = function (o, path) { return path.split('.').reduce(function (v, k) { return v && typeof v === 'object' ? v[k] : undefined; }, o); };
+  cmp('Pillar', get(a, 'pillar.nome'), get(b, 'pillar.nome'));
+  var la = a.ambiti || [], lb = b.ambiti || [];
+  la.filter(function (x) { return lb.indexOf(x) < 0; }).forEach(function (x) { out.push(['Ambito tolto', x, '']); });
+  lb.filter(function (x) { return la.indexOf(x) < 0; }).forEach(function (x) { out.push(['Ambito aggiunto', '', x]); });
+  cmp('Cliente', get(a, 'cliente.id'), get(b, 'cliente.id'));
+  CLIENTE_CAMPI.forEach(function (k) { cmp('Cliente – ' + k + ' (sul preventivo)', get(a, 'cliente.dati.' + k), get(b, 'cliente.dati.' + k)); });
+  cmp('Referente', a.referente, b.referente);
+  cmp('Oggetto', a.oggetto, b.oggetto);
+  cmp('Oggetto interno', a.oggettoInterno, b.oggettoInterno);
+  cmp('Sconto sul totale %', a.scontoTotale, b.scontoTotale);
+  cmp('Note', sanitizeNote_(a.note || '').testo, sanitizeNote_(b.note || '').testo);
+  var pa = a.pagamento || {}, pb = b.pagamento || {};
+  uniq_(Object.keys(pa).concat(Object.keys(pb))).forEach(function (en) {
+    cmp('Pagamento ' + en + ' – testo', get(pa, en + '.testo'), get(pb, en + '.testo'));
+    cmp('Pagamento ' + en + ' – IBAN', get(pa, en + '.iban'), get(pb, en + '.iban'));
+  });
+  var sa = a.servizi || {}, sb = b.servizi || {};
+  var nome = function (id) { return (nomi[id] || id) + ' [' + id + ']'; };
+  Object.keys(sa).filter(function (id) { return !sb[id]; }).forEach(function (id) { out.push(['Servizio tolto', nome(id), '']); });
+  Object.keys(sb).filter(function (id) { return !sa[id]; }).forEach(function (id) { out.push(['Servizio aggiunto', '', nome(id)]); });
+  Object.keys(sb).filter(function (id) { return sa[id]; }).forEach(function (id) {
+    var x = sa[id] || {}, y = sb[id] || {}, n = nome(id);
+    [['modalita', 'modalità'], ['importo', 'importo a corpo'], ['tariffa', 'tariffa €/h'], ['oreMin', 'ore min'], ['oreMax', 'ore max'],
+      ['sconto', 'sconto %'], ['mostraDescrizione', 'descrizione nel PDF'], ['descrizione', 'descrizione']].forEach(function (f) {
+      cmp(n + ' – ' + f[1], x[f[0]], y[f[0]]);
+    });
+    var oa = x.opz || {}, ob = y.opz || {};
+    Object.keys(oa).filter(function (k) { return !(k in ob); }).forEach(function (k) { out.push([n + ' – opzionale tolta', k, '']); });
+    Object.keys(ob).filter(function (k) { return !(k in oa); }).forEach(function (k) { out.push([n + ' – opzionale aggiunta', '', k + ' × ' + txt(ob[k])]); });
+    Object.keys(ob).filter(function (k) { return k in oa; }).forEach(function (k) { cmp(n + ' – quantità ' + k, oa[k], ob[k]); });
+  });
+  return out;
+}
+
+/** Permessi per gerarchia (decisione V6): autore, Head del dipartimento dell'autore, admin. */
+function puoGestire_(row, user) {
+  if (!row || !user) return false;
+  if (user.profilo === 'admin') return true;
+  if (String(row.UTENTE) === user.email) return true;
+  return String(user.ruolo) === 'Head' && !!user.dip && String(row.DIP) === user.dip;
+}

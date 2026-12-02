@@ -56,6 +56,7 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
             const tf = {
               matchEntireCell: (v) => { whole = v; return tf; },
               matchCase: (v) => { mc = v; return tf; },
+              findNext: () => tf.findAll()[0] || null,
               findAll: () => {
                 const norm = (x) => (mc ? String(x ?? '') : String(x ?? '').toLowerCase());
                 const q = norm(text), out = [];
@@ -222,6 +223,8 @@ export function seedSheets() {
     Report_catalogo: [schema().Report_catalogo.slice()],
     Entita: [schema().Entita.slice()],
     RegistroPreventivi: [schema().RegistroPreventivi.slice()],
+    PreventiviContenuti: [schema().PreventiviContenuti.slice()],
+    StoricoPreventivi: [schema().StoricoPreventivi.slice()],
     Contatori: [['CHIAVE', 'VALORE'], ['PRV-2026', 0]],
   };
 }

@@ -72,7 +72,7 @@ t('utente disattivato → sessione invalidata', call('auth.me', {}, tk).error ==
 
 // logica pura
 const L = g.ctx;
-t('formatPreventivoNumber_', L.formatPreventivoNumber_(2026, 12, 'SLB') === 'PRV-2026-0012-SLB');
+t('formatPreventivoNumber_', L.formatPreventivoNumber_(2026, 12, 'SLB') === '12/2026-SLB' && L.formatPreventivoNumber_(2026, 3) === '3/2026');
 t('safeCell_ neutralizza formule', L.safeCell_('=HYPERLINK("x")') === '\'=HYPERLINK("x")');
 t('diffHeaders_', L.diffHeaders_(['A', 'X'], ['A', 'B']).length === 1);
 

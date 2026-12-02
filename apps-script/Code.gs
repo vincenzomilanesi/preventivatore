@@ -20,10 +20,22 @@ function routes_() {
     'catalogo.pillar': { fn: actCatalogoPillar_, auth: true },
     'catalogo.servizi': { fn: actCatalogoServizi_, auth: true },
     'studio.dati':     { fn: actStudioDati_, auth: true },
-    'preventivo.verifica': { fn: actPreventivoVerifica_, auth: true },
-    'preventivo.conferma': { fn: actPreventivoConferma_, auth: true },
-    'preventivo.documento': { fn: actPreventivoDocumento_, auth: true },
-    'preventivo.pdf':  { fn: actPreventivoPdf_, auth: true }
+    'preventivi.lista':      { fn: actPreventiviLista_, auth: true },
+    'preventivo.crea':       { fn: actPreventivoCrea_, auth: true },
+    'preventivo.apri':       { fn: actPreventivoApri_, auth: true },
+    'preventivo.blocco':     { fn: actPreventivoBlocco_, auth: true },
+    'preventivo.rilascia':   { fn: actPreventivoRilascia_, auth: true },
+    'preventivo.sblocca':    { fn: actPreventivoSblocca_, auth: true, admin: true },
+    'preventivo.salva':      { fn: actPreventivoSalva_, auth: true },
+    'preventivo.anteprima':  { fn: actPreventivoAnteprima_, auth: true },
+    'preventivo.emetti':     { fn: actPreventivoEmetti_, auth: true },
+    'preventivo.stato':      { fn: actPreventivoStato_, auth: true },
+    'preventivo.elimina':    { fn: actPreventivoElimina_, auth: true },
+    'preventivo.ripristina': { fn: actPreventivoRipristina_, auth: true, admin: true },
+    'preventivo.duplica':    { fn: actPreventivoDuplica_, auth: true },
+    'preventivo.storico':    { fn: actPreventivoStorico_, auth: true },
+    'preventivo.documenti':  { fn: actPreventivoDocumenti_, auth: true },
+    'preventivo.pdf':        { fn: actPreventivoPdf_, auth: true }
   };
 }
 
