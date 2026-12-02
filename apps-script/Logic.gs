@@ -837,6 +837,117 @@ function validateCatalogo_(servizi, attivita, pillars, liste) {
   return { errori: E, avvisi: W };
 }
 
+/**
+ * Piano dell'allineamento ai pillar ufficiali (PILLAR_UFFICIALI, PILLAR_DIP, PILLAR_RINOMINATI,
+ * PILLAR_AGGIUNTIVI_SERVIZI) sui valori getValues() di DB_Catalogo {SERVIZI, PILLAR, _LISTE}. Non scrive nulla.
+ * Ritorna {errori, segnalazioni, riepilogo, scritture: [{foglio, riga, col, valori}]}: le scritture toccano solo
+ * PILLAR A:E, SERVIZI › PILLAR e PILLAR_AGGIUNTIVI, _LISTE › DIPARTIMENTI › PILLAR (mai formule né altre colonne).
+ * Con errori (pillar sconosciuto, intestazioni diverse dal previsto) le scritture sono vuote. Foglio già allineato
+ * → nessuna scrittura (si può rilanciare senza effetti).
+ */
+function pianoAllineaPillar_(vals) {
+  var E = [], N = [], W = [], R = [];
+  var own = Object.prototype.hasOwnProperty;
+  var txt = function (v) { return v === null || v === undefined ? '' : String(v).trim(); };
+  var same = function (a, b) { return txt(a) === txt(b); };
+  var hdr = function (row) { return (row || []).map(txt); };
+  var uff = PILLAR_UFFICIALI.map(function (p) { return p.PILLAR; });
+  var conta = function (o) { return Object.keys(o).map(function (k) { return k + ' ' + o[k]; }).join(', '); };
+  // ---------------- PILLAR: le prime righe diventano i 4 ufficiali, le altre righe compilate si svuotano (A:E)
+  var P = vals.PILLAR || [], colsP = ['PILLAR', 'DESCRIZIONE', 'TIPO', 'ORDINE', 'ATTIVO'], hp = hdr(P[0]);
+  if (colsP.some(function (c, j) { return hp[j] !== c; })) {
+    E.push('Foglio PILLAR: le colonne A:E devono essere ' + colsP.join(', '));
+  } else {
+    var last = 1, prima = [];
+    for (var i = 1; i < P.length; i++) {
+      var n = txt(P[i][0]);
+      if (colsP.some(function (c, j) { return txt(P[i][j]) !== ''; })) last = i + 1;
+      if (!n) continue;
+      if (uff.indexOf(n) < 0 && !own.call(PILLAR_RINOMINATI, n)) {
+        E.push("Foglio PILLAR riga " + (i + 1) + ": pillar non previsto '" + n + "' (né ufficiale né tra i nomi superati)");
+      }
+      prima.push(n);
+    }
+    var block = [];
+    for (var k = 0; k < Math.max(last - 1, PILLAR_UFFICIALI.length); k++) {
+      block.push(colsP.map(function (c) { return k < PILLAR_UFFICIALI.length ? PILLAR_UFFICIALI[k][c] : ''; }));
+    }
+    if (block.some(function (r, k) { return r.some(function (v, j) { return !same(v, (P[k + 1] || [])[j]); }); })) {
+      W.push({ foglio: 'PILLAR', riga: 2, col: 1, valori: block });
+      R.push('PILLAR: ' + (prima.join(', ') || '(vuoto)') + ' → ' + uff.join(', '));
+    }
+  }
+  // ---------------- SERVIZI: pillar di origine dal dipartimento, pillar aggiuntivi tradotti e completati
+  var S = vals.SERVIZI || [], hs = hdr(S[0]);
+  var jId = hs.indexOf('ID_SERVIZIO'), jP = hs.indexOf('PILLAR'), jA = hs.indexOf('PILLAR_AGGIUNTIVI'), jD = hs.indexOf('DIP_OWNER');
+  if (jId < 0 || jP < 0 || jA < 0 || jD < 0) {
+    E.push('Foglio SERVIZI: mancano colonne tra ID_SERVIZIO, PILLAR, PILLAR_AGGIUNTIVI, DIP_OWNER');
+  } else {
+    var colP = [], colA = [], lastS = 1, perPillar = {}, nP = 0, cambiA = [], trovati = {};
+    for (var i2 = 1; i2 < S.length; i2++) {
+      var r = S[i2], id = txt(r[jId]), p0 = txt(r[jP]), a0 = txt(r[jA]), p1 = p0, a1 = a0;
+      if (id) {
+        lastS = i2 + 1;
+        trovati[id] = true;
+        var dip = txt(r[jD]);
+        if (own.call(PILLAR_DIP, dip)) p1 = PILLAR_DIP[dip];
+        else if (uff.indexOf(p0) < 0) N.push(id + ': dipartimento ' + (dip || '(vuoto)') + " fuori mappa, pillar '" + p0 + "' da sistemare a mano");
+        var agg = [];
+        catSplitPillars_(a0).concat(PILLAR_AGGIUNTIVI_SERVIZI[id] || []).forEach(function (x) {
+          var y = uff.indexOf(x) >= 0 ? x : own.call(PILLAR_RINOMINATI, x) ? PILLAR_RINOMINATI[x] : null;
+          if (y === null) E.push(id + ": PILLAR_AGGIUNTIVI non previsto '" + x + "'");
+          else if (y && y !== p1 && agg.indexOf(y) < 0) agg.push(y);
+        });
+        agg.sort(function (a, b) { return uff.indexOf(a) - uff.indexOf(b); });
+        a1 = agg.join(CATALOGO_PILLAR_SEP + ' ');
+        if (!same(p0, p1)) { nP++; perPillar[p1] = (perPillar[p1] || 0) + 1; }
+        if (!same(a0, a1)) cambiA.push(id + ' → ' + (a1 || '(vuoto)'));
+      }
+      colP.push([p1]);
+      colA.push([a1]);
+    }
+    colP = colP.slice(0, lastS - 1);
+    colA = colA.slice(0, lastS - 1);
+    if (nP) {
+      W.push({ foglio: 'SERVIZI', riga: 2, col: jP + 1, valori: colP });
+      R.push('SERVIZI › PILLAR: ' + nP + ' servizi (' + conta(perPillar) + ')');
+    }
+    if (cambiA.length) {
+      W.push({ foglio: 'SERVIZI', riga: 2, col: jA + 1, valori: colA });
+      R.push('SERVIZI › PILLAR_AGGIUNTIVI: ' + cambiA.join('; '));
+    }
+    Object.keys(PILLAR_AGGIUNTIVI_SERVIZI).forEach(function (id) {
+      if (!trovati[id]) N.push(id + ': servizio non trovato, pillar aggiuntivi non assegnati');
+    });
+  }
+  // ---------------- _LISTE › DIPARTIMENTI › PILLAR
+  var L = vals._LISTE || [], d = hdr(L[0]).indexOf('DIPARTIMENTI');
+  var sub = hdr(L[1]);
+  var col = function (name) { var j = sub.indexOf(name, d); return j >= d && j < d + 8 ? j : -1; };
+  var jc = d >= 0 ? col('COD') : -1, jp = d >= 0 ? col('PILLAR') : -1;
+  if (jc < 0 || jp < 0) {
+    E.push('Foglio _LISTE: blocco DIPARTIMENTI (COD, PILLAR) non trovato');
+  } else {
+    var colL = [], lastL = 2, nL = 0;
+    for (var i3 = 2; i3 < L.length; i3++) {
+      var cod = txt(L[i3][jc]), v0 = txt(L[i3][jp]), v1 = v0;
+      if (cod) {
+        lastL = i3 + 1;
+        if (own.call(PILLAR_DIP, cod)) v1 = PILLAR_DIP[cod];
+        else N.push('_LISTE › DIPARTIMENTI: ' + cod + " fuori mappa, pillar '" + v0 + "' da sistemare a mano");
+        if (!same(v0, v1)) nL++;
+      }
+      colL.push([v1]);
+    }
+    colL = colL.slice(0, lastL - 2);
+    if (nL) {
+      W.push({ foglio: '_LISTE', riga: 3, col: jp + 1, valori: colL });
+      R.push('_LISTE › DIPARTIMENTI › PILLAR: ' + nL + ' dipartimenti');
+    }
+  }
+  return { errori: E, segnalazioni: N, riepilogo: R, scritture: E.length ? [] : W };
+}
+
 /** "Da validare;Validato" → ['Da validare', 'Validato'] (vuoto → valore di default). */
 function parseStatiPubblicabili_(v) {
   var l = catSplitPillars_(v);

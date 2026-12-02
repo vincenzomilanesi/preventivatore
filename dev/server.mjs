@@ -25,7 +25,9 @@ try {
 } catch (e) { console.warn('catalogo non caricato (serve python3 + openpyxl):', e.message); }
 // DEV_PILLAR_UFFICIALI=1: pillar rinominati come i 4 ufficiali (colori per pillar, dev/test_e2e_temi.cjs). Solo sviluppo:
 // la corrispondenza dei servizi è fittizia, serve ad avere un pillar per colore.
-if (catalogo && process.env.DEV_PILLAR_UFFICIALI) {
+// DEV_PILLAR_UFFICIALI=reale: allineamento vero (menu "Allinea pillar ufficiali", allineaPillar_) prima della pubblicazione.
+const ALLINEA_REALE = process.env.DEV_PILLAR_UFFICIALI === 'reale';
+if (catalogo && process.env.DEV_PILLAR_UFFICIALI && !ALLINEA_REALE) {
   const MAP = { 'Legal & Corporate': 'Legal & Tax', 'Corporate Finance': 'Strategic Advisory',
     'Tax & Cross-border': 'Private Wealth', 'Da definire': 'Tech & Law' };
   const ren = (v) => String(v).split(';').map((x) => MAP[x.trim()] || x.trim()).join('; ');
@@ -46,6 +48,10 @@ const gas = createGas({ root: ROOT, sheets, catalogo,
     PREVENTIVI_FOLDER_ID: 'preventivi-dev' } });
 seedClienti(gas);
 gas.ctx.writeTable_('Entita', JSON.parse(JSON.stringify(gas.ctx.ENTITA_PROPOSTA)));   // come dopo "Inizializza struttura"
+if (catalogo && ALLINEA_REALE) {
+  console.log('allineamento pillar:', gas.ctx.pianoAllineaPillar_(gas.ctx.leggiDbCatalogo_()).riepilogo.join(' | '));
+  gas.ctx.allineaPillar_(gas.ctx.pianoAllineaPillar_(gas.ctx.leggiDbCatalogo_()));
+}
 if (catalogo && !process.env.DEV_NO_CATALOGO) {
   const v = gas.ctx.verificaCatalogo_();
   if (v.errori && !v.errori.length) console.log('catalogo pubblicato:', gas.ctx.pubblicaCatalogo_(v).versione);

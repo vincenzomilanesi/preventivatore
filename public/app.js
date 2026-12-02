@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  var WEB_VERSION = '1.2.0';
+  var WEB_VERSION = '1.3.0';
   var TOKEN_KEY = 'prv_token';        // sessionStorage: la sessione muore con la scheda
   var DRAFT_KEY = 'prv_draft_v2';     // localStorage: copia di lavoro del preventivo aperto (il preventivo vive sul server)
 

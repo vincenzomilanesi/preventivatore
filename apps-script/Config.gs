@@ -13,7 +13,7 @@
  *   OTP_TTL_MIN           validità codice OTP in minuti (default 10)
  *   SESSION_TTL_MIN       durata sessione in minuti, rinnovata a ogni chiamata (default 240, max 360)
  */
-var APP_VERSION = '1.2.0';
+var APP_VERSION = '1.3.0';
 
 /**
  * Valori ammessi nelle tendine del foglio Utenti (create da "Inizializza / verifica struttura").
@@ -196,6 +196,32 @@ var PILLAR_TEMI = {
   'private-wealth': { nome: 'Private Wealth', freccia: 3, chiaro: '#EB3A3A', scuro: '#C50000', linea: '#C50000', testo: '#C50000' },
   'tech-law': { nome: 'Tech & Law', freccia: 4, chiaro: '#FBB040', scuro: '#E99908', linea: '#FBB040', testo: '#8A5A00' }
 };
+
+/**
+ * Allineamento di DB_Catalogo ai 4 pillar ufficiali (menu "Allinea pillar ufficiali", decisioni di Vincenzo del
+ * 02/12/2026). PILLAR_UFFICIALI = righe finali del foglio PILLAR (stesso ordine delle frecce di PILLAR_TEMI);
+ * PILLAR_DIP = pillar di origine per dipartimento (SERVIZI.PILLAR secondo DIP_OWNER e _LISTE › DIPARTIMENTI › PILLAR);
+ * PILLAR_RINOMINATI = nomi superati → ufficiale ('' = tolto), per PILLAR_AGGIUNTIVI; PILLAR_AGGIUNTIVI_SERVIZI =
+ * pillar aggiuntivi da assegnare a servizi precisi. Un pillar che non è né ufficiale né superato blocca l'allineamento.
+ */
+var PILLAR_UFFICIALI = [
+  { PILLAR: 'Legal & Tax', DESCRIZIONE: 'Diritto commerciale internazionale e societario, compliance, lavoro, fiscalità, ' +
+    'transfer pricing, global mobility, dogane, real estate, contenzioso', TIPO: 'Dipartimentale', ORDINE: 10, ATTIVO: 'Sì' },
+  { PILLAR: 'Strategic Advisory', DESCRIZIONE: 'M&A, corporate finance, special situations, organization & people',
+    TIPO: 'Dipartimentale', ORDINE: 20, ATTIVO: 'Sì' },
+  { PILLAR: 'Private Wealth', DESCRIZIONE: 'Patrimonio, successioni e pianificazione patrimoniale',
+    TIPO: 'Dipartimentale', ORDINE: 30, ATTIVO: 'Sì' },
+  { PILLAR: 'Tech & Law', DESCRIZIONE: 'AI e digital governance, data governance e cybersecurity, contratti tecnologici',
+    TIPO: 'Dipartimentale', ORDINE: 40, ATTIVO: 'Sì' }
+];
+var PILLAR_DIP = {
+  ICL: 'Legal & Tax', CL: 'Legal & Tax', LAB: 'Legal & Tax', TAX: 'Legal & Tax', TP: 'Legal & Tax', GM: 'Legal & Tax',
+  LIT: 'Legal & Tax', RE: 'Legal & Tax', CF: 'Strategic Advisory', SSI: 'Strategic Advisory', OPE: 'Strategic Advisory',
+  CNT: 'Tech & Law'
+};
+var PILLAR_RINOMINATI = { 'Legal & Corporate': 'Legal & Tax', 'Tax & Cross-border': 'Legal & Tax',
+  'Corporate Finance': 'Strategic Advisory', 'Da definire': '' };
+var PILLAR_AGGIUNTIVI_SERVIZI = { 'RE-SUC': ['Private Wealth'], 'RE-LOC': ['Private Wealth'], 'RE-DIC': ['Private Wealth'] };
 
 /** Id del tema del pillar (chiave di PILLAR_TEMI) o '' se il pillar non è uno dei 4 ufficiali. */
 function temaPillar_(nome) {

@@ -3,15 +3,16 @@
 Repo di progetto (Blue Star Advice). Contesto completo: `docs/HANDOFF_Configuratore_Preventivi_Bacciardi.md`.
 Flusso utente concordato e punti aperti: `docs/SPEC_flusso_configuratore.md`.
 
-Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HANDOFF_2026-12-02b.md`** (colori per pillar v1.1.0, permessi aperti v1.2.0); prima `docs/HANDOFF_2026-12-02.md`.
+Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HANDOFF_2026-12-02c.md`** (v1.3.0, menu "Allinea pillar ufficiali"); prima `docs/HANDOFF_2026-12-02b.md` (colori per pillar, permessi aperti) e `docs/HANDOFF_2026-12-02.md`.
 
-## Stato al 02/12/2026 (notte)
+## Stato al 02/12/2026 (notte, v1.3.0)
 
 | Area | Stato |
 |---|---|
 | Catalogo, login, clienti (eLibra + HubSpot) | online |
 | v1: bozze sul server, pagina unica, PDF, numerazione N/AAAA con Rev, stati, blocco, storico, tabella Preventivi con filtri e CSV, Cestino | **online (1.0.2)** |
-| v1.1: colori per pillar (Legal & Tax azzurro, Strategic Advisory verde, Private Wealth rosso, Tech & Law giallo) in portale e PDF | **online** (backend e portale 1.2.0, 02/12). Nessun preventivo colorato finché il catalogo non è riallineato ai 4 pillar ufficiali (prossima sessione) |
+| v1.1: colori per pillar (Legal & Tax azzurro, Strategic Advisory verde, Private Wealth rosso, Tech & Law giallo) in portale e PDF | **online** (backend e portale 1.2.0, 02/12). Nessun preventivo colorato finché il catalogo non è riallineato ai 4 pillar ufficiali |
+| v1.3: menu "Allinea pillar ufficiali" (DB_Catalogo ai 4 pillar: mappa dipartimenti, Private Wealth su RE-SUC/LOC/DIC, copia di sicurezza) | **pronta, da caricare** (`docs/HANDOFF_2026-12-02c.md` §00) |
 | v1.2: tutti vedono e modificano tutti i preventivi; gerarchia riattivabile con il parametro `permessi_gerarchia` = Sì | **online** (1.2.0, 02/12) |
 | Cliente nuovo dal portale, export Excel | da fare (`docs/HANDOFF_2026-12-02.md` §7) |
 

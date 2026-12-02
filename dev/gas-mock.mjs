@@ -34,8 +34,8 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
   });
   const folders = new Set();
   const now = () => Date.now();
-  const sheetObj = (name) => {
-    const data = sheets[name];
+  const sheetObj = (name, book = sheets) => {
+    const data = book[name];
     return {
       getDataRange: () => ({ getValues: () => data.map((r) => r.slice()) }),
       appendRow: (r) => data.push(r.map((v) => (v instanceof Date ? v.toISOString() : v))),
@@ -47,7 +47,7 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
       getRange: (row, col, rows = 1, cols = 1) => {
         const rng = {
           setDataValidation: (rule) => { validations.push({ sheet: name, row, col, rows, cols, rule }); },
-          getSheet: () => sheetObj(name),
+          getSheet: () => sheetObj(name, book),
           setNumberFormat: (f) => { formats.push({ sheet: name, row, rows, f }); return rng; },
           setFontWeight: () => rng,
           // TextFinder minimo: solo matchEntireCell/matchCase come li usa rowsWhere_ (Clienti.gs)
@@ -89,6 +89,9 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
   };
   const formats = [];
   const escapes = [];
+  const copies = [];   // copie di DB_Catalogo (makeCopy): {name, data}
+  const alerts = [];
+  const answers = [];
   const dvBuilder = () => {
     const r = {};
     const b = {
@@ -135,6 +138,10 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
         return { getFiles: () => { const l = files.slice(); return { hasNext: () => l.length > 0, next: () => l.shift() }; } };
       },
       getFileById: (id) => {
+        if (catalogo && id === props.DB_CATALOGO_ID) {
+          return { makeCopy: (name, folder) => { if (!folder) throw new Error('makeCopy senza cartella');
+            copies.push({ name, data: JSON.parse(JSON.stringify(catalogo)) }); return { getName: () => name }; } };
+        }
         const f = driveFiles.get(id);
         if (!f) throw new Error('file not found');
         return fileObj(id);
@@ -145,8 +152,14 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
       newDataValidation: dvBuilder,
       openById: (id) => {
         if (!catalogo || id !== props.DB_CATALOGO_ID) throw new Error('not found');
-        return { getSheetByName: (n) => (catalogo[n] ? { getDataRange: () => ({ getValues: () => catalogo[n].map((r) => r.slice()) }) } : null) };
+        return { getSheetByName: (n) => (catalogo[n] ? sheetObj(n, catalogo) : null) };
       },
+      flush() {},
+      // finestre del menu: registrate in `alerts`; le risposte YES_NO si prendono da `answers` (default YES)
+      getUi: () => ({
+        ButtonSet: { OK: 'OK', YES_NO: 'YES_NO' }, Button: { YES: 'YES', NO: 'NO' },
+        alert: (title, msg, buttons) => { alerts.push({ title, msg, buttons }); return buttons === 'YES_NO' ? (answers.shift() || 'YES') : 'OK'; },
+      }),
     },
     MailApp: { sendEmail: (m) => mails.push(m), getRemainingDailyQuota: () => 100 },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
@@ -187,6 +200,10 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
     cache: store,
     driveFiles,
     folders,
+    copies,
+    alerts,
+    answers,
+    catalogo,
     doPost: (obj) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(obj) } }).getContent()),
     lastOtp: (email) => {
       const m = [...mails].reverse().find((x) => x.to === email);

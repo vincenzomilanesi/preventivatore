@@ -41,6 +41,61 @@ function menuPubblicaCatalogo() {
     cat.conteggi.attivita + ' attività.\nIl portale la usa da subito.', ui.ButtonSet.OK);
 }
 
+/**
+ * Menu "Allinea pillar ufficiali": porta DB_Catalogo ai 4 pillar ufficiali (piano in pianoAllineaPillar_, Logic.gs).
+ * Anteprima → conferma → copia di sicurezza del file nella cartella "catalogo" → scrittura. Non pubblica: il portale
+ * vede i nuovi pillar dopo "Verifica e pubblica catalogo".
+ */
+function menuAllineaPillar() {
+  var ui = SpreadsheetApp.getUi();
+  var piano;
+  try { piano = pianoAllineaPillar_(leggiDbCatalogo_()); } catch (e) {
+    return ui.alert('Catalogo non leggibile', 'DB_Catalogo: ' + String(e && e.message || e), ui.ButtonSet.OK);
+  }
+  var punti = function (l) { return l.map(function (x) { return '• ' + x; }); };
+  var segn = piano.segnalazioni.length ? ['', 'Da sistemare a mano (non bloccano):'].concat(punti(piano.segnalazioni.slice(0, 10))) : [];
+  if (piano.errori.length) {
+    return ui.alert('Allineamento NON eseguito', ['Nessuna modifica fatta. Da sistemare prima in DB_Catalogo:']
+      .concat(punti(piano.errori.slice(0, 15))).join('\n'), ui.ButtonSet.OK);
+  }
+  if (!piano.scritture.length) {
+    return ui.alert('Pillar già allineati', ['DB_Catalogo usa già i 4 pillar ufficiali: nessuna modifica.'].concat(segn).join('\n'),
+      ui.ButtonSet.OK);
+  }
+  var ok = ui.alert('Allinea pillar ufficiali', ['Modifiche a DB_Catalogo:'].concat(punti(piano.riepilogo), segn,
+    ['', 'Prima di scrivere faccio una copia di sicurezza di DB_Catalogo nella cartella "catalogo". Procedo?']).join('\n'),
+    ui.ButtonSet.YES_NO);
+  if (ok !== ui.Button.YES) return;
+  var r;
+  try { r = allineaPillar_(piano); } catch (e) {
+    return ui.alert('Allineamento NON eseguito', String(e && e.message || e), ui.ButtonSet.OK);
+  }
+  ui.alert('Pillar allineati', 'DB_Catalogo aggiornato. Copia di sicurezza: ' + r.backup + ' (cartella "catalogo").\n\n' +
+    'Ora lanciare "Verifica e pubblica catalogo": il portale usa i nuovi pillar solo dopo la pubblicazione.', ui.ButtonSet.OK);
+}
+
+/**
+ * Esegue un piano confermato: rilegge DB_Catalogo (se nel frattempo il piano è cambiato non scrive nulla), fa la
+ * copia di sicurezza e scrive. Ritorna {backup: nome della copia}.
+ */
+function allineaPillar_(piano) {
+  var c = cfg_();
+  if (!c.CATALOGO_FOLDER_ID) throw new Error('Manca la cartella "catalogo": eseguire "Inizializza / verifica struttura".');
+  var ora = pianoAllineaPillar_(leggiDbCatalogo_());
+  if (ora.errori.length || JSON.stringify(ora.scritture) !== JSON.stringify(piano.scritture)) {
+    throw new Error('DB_Catalogo è cambiato dopo l\'anteprima: nessuna modifica fatta. Rilanciare il menu.');
+  }
+  var nome = 'DB_Catalogo_backup_' + Utilities.formatDate(new Date(), 'Europe/Rome', 'yyyyMMdd-HHmmss');
+  DriveApp.getFileById(c.DB_CATALOGO_ID).makeCopy(nome, DriveApp.getFolderById(c.CATALOGO_FOLDER_ID));
+  var db = SpreadsheetApp.openById(c.DB_CATALOGO_ID);
+  piano.scritture.forEach(function (w) {
+    db.getSheetByName(w.foglio).getRange(w.riga, w.col, w.valori.length, w.valori[0].length).setValues(w.valori);
+  });
+  SpreadsheetApp.flush();
+  log_('INFO', 'catalogo.allineaPillar', '', piano.riepilogo.join(' | ') + ' · copia ' + nome);
+  return { backup: nome };
+}
+
 // ------------------------------------------------------------------ verifica e pubblicazione
 /** Valori dei fogli di DB_Catalogo (eccezione se il file o un foglio non è raggiungibile). */
 function leggiDbCatalogo_() {
