@@ -45,6 +45,16 @@ p{margin:0 0 10px}
 .pr.zero .nm{color:var(--soft);font-weight:500}
 .pr.dash{border-top:1px dashed var(--acc)}
 .pr.dash .nm{color:var(--acc)}
+.hd{display:block;font-size:12px;font-weight:500;color:var(--soft);margin-top:1px}
+.hd.no{color:var(--acc)}
+.hl{display:grid;grid-template-columns:minmax(180px,260px) 48px minmax(0,1fr);gap:12px;align-items:start;padding:12px 0;border-top:1px solid var(--line)}
+.hl .who{font-weight:700;line-height:1.3}
+.hl .who span{display:block;font-size:12px;font-weight:500;color:var(--soft)}
+.hl .k{font-size:28px;font-weight:700;line-height:1}
+.hl .chips{margin-top:0}
+.chip.p{border-left:4px solid var(--c);background:var(--cs)}
+.chip.p i{font-style:normal;font-size:11px;font-weight:700;color:var(--soft);margin-left:5px}
+@media(max-width:600px){.hl{grid-template-columns:minmax(0,1fr) auto}.hl .chips{grid-column:1/-1}}
 .legend{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:13px;color:var(--soft);margin-top:12px}
 .alt{background:var(--panel)}
 .cmp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:24px;margin-top:18px}
@@ -110,15 +120,21 @@ footer{font-size:13px;color:var(--soft)}
     <div>
       <h1>Pillar, practice e ambiti</h1>
       <p class="lead">Proposta per il configuratore: sotto ogni pillar le <b>practice</b> del documento dello Studio, sotto ogni practice i suoi <b>ambiti</b> (le aree di intervento). I servizi del catalogo si agganciano all'ambito.</p>
-      <p class="sub">Fonte: "Descrizione Pillar e Linee di Servizio", nov 2026, e catalogo servizi pubblicato il 02/12/2026. Bozza da validare con lo Studio.</p>
+      <p class="sub">Fonte: "Descrizione Pillar e Linee di Servizio", nov 2026; organigramma AS-IS per gli Head; catalogo servizi pubblicato il 02/12/2026. Bozza da validare con lo Studio.</p>
     </div>
     <div class="figs" id="figs"></div>
   </div>
   <div class="map" id="map"></div>
-  <div class="legend"><span>Barra = servizi già a catalogo</span><span>Grigio = practice ancora senza servizi</span><span style="color:var(--acc)">Tratteggio = practice da definire</span></div>
+  <div class="legend"><span>Barra = servizi già a catalogo</span><span>Grigio = practice ancora senza servizi</span><span style="color:var(--acc)">Tratteggio = practice da definire</span><span>Sotto ogni practice: Head dall'organigramma AS-IS</span></div>
 </div></section>
 
 <section class="band alt"><div class="wrap">
+  <h2>Chi guida le practice</h2>
+  <p class="sub" id="hsub"></p>
+  <div id="heads"></div>
+</div></section>
+
+<section class="band"><div class="wrap">
   <h2>Cosa cambia nella scelta degli ambiti</h2>
   <p class="sub">Esempio: preventivo con pillar principale Legal &amp; Tax e Strategic Advisory come pillar secondario.</p>
   <div class="cmp">
@@ -136,12 +152,12 @@ footer{font-size:13px;color:var(--soft)}
   </div>
 </div></section>
 
-<section class="band"><div class="wrap" id="detail">
+<section class="band alt"><div class="wrap" id="detail">
   <h2>Mappa completa fino agli ambiti</h2>
   <p class="sub">Apri un ambito per vedere i servizi collocati. <span class="tag q">da confermare</span> = collocazione proposta, da validare · <span class="tag b">in bozza</span> = servizio non ancora pubblicato · <span class="tag c">condiviso</span> = servizio di un altro pillar che compare anche qui.</p>
 </div></section>
 
-<section class="band alt"><div class="wrap">
+<section class="band"><div class="wrap">
   <h2>Da decidere con lo Studio</h2>
   <div class="dec" id="dec"></div>
 </div></section>
@@ -159,6 +175,13 @@ const S={"ICL-RED":"Redazione di contratto / condizioni generali","ICL-REV":"Rev
 "CF-SEL":"Sell-side: cessione di partecipazioni e aziende","CF-BUY":"Buy-side: acquisizione di partecipazioni e aziende","CF-ASS":"Compravendita di rami d'azienda e asset","CF-MKP":"Marketing package","CF-INV":"Investor list e target list","CF-FUS":"Perfezionamento di fusioni, scissioni e conferimenti","CF-ECR":"Ricerca investitori finanziari","CF-IND":"Ricerca di partner industriali","CF-PDE":"Private debt / direct lending","CF-BNK":"Finanziamenti bancari e rifinanziamento","CF-VAL":"Valutazione d'azienda","CF-PER":"Perizie di stima / pareri di congruità","CF-STR":"Strategia d'impresa","CF-BP":"Piano industriale / business plan","CF-RPT":"Reporting gestionale per il controllo di gestione","CF-RIO":"Riorganizzazione societaria e di gruppo","CF-BIL":"Analisi di bilancio per indici e flussi","CF-GEN":"Passaggio generazionale e family governance","CF-FDD":"Financial due diligence e vendor assistance","CF-PMI":"Integrazione post-acquisizione","CF-FOR":"Coaching / formazione"};
 const BOZ=new Set(["TAX-APP","TAX-IVA","TAX-CIS","TAX-XBV","TAX-DOG","RE-PRJ","CF-STR","CF-RPT","CF-RIO","CF-GEN","CF-PMI"]);
 const Q=new Set(["ICL-PAR","ICL-CTE","TAX-APP","TAX-CIS","TAX-DOG","GM-AIT","GM-CIT","GM-CAE","GM-PAR","RE-SUC","RE-DIC","RE-PRJ","CF-ASS","CF-INV","CF-IND","CF-ECR","CF-VAL","CF-PER","CF-FDD","CF-FUS","CF-PDE","CF-BNK","CF-RIO","CF-GEN","CF-FOR"]);
+const LB="Lorenzo Bacciardi (a.i.)",TF="Tommaso Fonti",FA="Federico Alessandri, of counsel",RE0="oggi nell'area Luxury Real Estate di Tommaso Fonti";
+const H={"International Commercial Law":["Tommaso Mancini"],"Corporate Law":["Pier Federico Orciari"],"Corporate Compliance":[LB,FA],"Labour Law":[LB,"Michele Sacchi, of counsel"],
+"Tax":[TF],"Global Mobility":["Tommaso Fonti (a.i.)","Valeria Zega"],"Customs Law":[TF],"Real Estate – Legal & Tax":[TF,"Lucia Boccarossa"],"Succession & Estate Planning":[null,RE0],
+"International Litigation and Arbitration":[LB,"Gianluca Bastianelli"],"M&A":["Renato Capanna"],"Special Situations":[LB,"Francesco Todaro, of counsel"],"Organization & People":[LB],
+"Real Estate Investment & Development":[null,RE0],"Controllo di gestione e performance management":["Renato Capanna"],"Private Wealth & Estate Planning":[null],"Wealth Transition & Capital Deployment":[null],
+"AI & Digital Governance":[LB,FA],"Data Governance & Cybersecurity":[LB,FA],"Digital Business & Technology Contracts":[LB,FA]};
+const ROLE={"Lorenzo Bacciardi":"CEO · Head ad interim","Tommaso Fonti":"Head of Tax & Customs Law & Luxury Real Estate","Renato Capanna":"Head of Corporate Finance","Tommaso Mancini":"Head of International Commercial Law","Pier Federico Orciari":"Head of Corporate Law","Head da definire":"practice nuove o senza responsabile"};
 const P=[
 {k:"lt",n:"Legal & Tax",ent:"SLB",pr:[
  {n:"International Commercial Law",d:"oggi dip. ICL",a:[["Contrattualistica di impresa",["ICL-RED","ICL-REV","ICL-NEG","ICL-PAR"]],["Garanzie e responsabilità sul prodotto",[]],["Normativa di settore e compliance contrattuale",[]],["Pagamenti internazionali e Trade Finance",["ICL-PAG"]],["Crisi contrattuali, cessazione dei rapporti e recupero crediti",["ICL-GCR","ICL-RCE"]]]},
@@ -185,6 +208,8 @@ const P=[
  {n:"Data Governance & Cybersecurity",d:"oggi parte del dip. CNT",a:[["Data Governance & Privacy",[]],["Cybersecurity & Digital Resilience",[]]]},
  {n:"Digital Business & Technology Contracts",d:"oggi parte del dip. CNT",a:[["Digital Business, E-Commerce & Platforms",[]],["Technology Contracts, Software & IP Digitale",[]]]}]}];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const hd=x=>{const h=H[x.n]||[];return h[0]?`<span class="hd">${esc(h[0])}</span>`:'<span class="hd no">Head da definire</span>'};
+const meta=x=>{const h=H[x.n]||[];return (h[0]?"Head: <b>"+esc(h[0])+"</b>":'<b style="color:var(--acc)">Head da definire</b>')+(h[1]?" · "+(h[0]?"riferimento: ":"")+esc(h[1]):"")+"<br>"+esc(x.d)};
 const AR='<svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h7l5 6-5 6H2l5-6z"/></svg>';
 const own=c=>!c.startsWith("*");
 const nS=pr=>pr.a.reduce((t,a)=>t+a[1].filter(own).length,0);
@@ -193,7 +218,12 @@ const all=P.flatMap(p=>p.pr);
 const max=Math.max(...all.map(nS));
 const tot={pil:P.length,pr:all.filter(x=>!x.tbd).length,am:all.filter(x=>!x.tbd).reduce((t,x)=>t+nA(x),0),sv:all.reduce((t,x)=>t+nS(x),0)};
 document.getElementById("figs").innerHTML=[[tot.pil,"pillar"],[tot.pr,"practice"],[tot.am,"ambiti"],[tot.sv,"servizi"]].map(([v,l])=>`<div class="fg"><b>${v}</b><span>${l}</span></div>`).join("");
-document.getElementById("map").innerHTML=P.map(p=>`<div class="col" data-p="${p.k}"><h3>${AR}${esc(p.n)}</h3><div class="pd">${p.pr.filter(x=>!x.tbd).length} practice${p.ent?" · "+esc(p.ent):""}</div>${p.pr.map(x=>{const s=nS(x);return `<div class="pr${s?"":" zero"}${x.tbd?" dash":""}"><span class="nm">${esc(x.n)}</span><span class="ct">${nA(x)} amb. · ${s} serv.</span><span class="bar"><i style="width:${(s/max*100).toFixed(1)}%"></i></span></div>`}).join("")}</div>`).join("");
+document.getElementById("map").innerHTML=P.map(p=>`<div class="col" data-p="${p.k}"><h3>${AR}${esc(p.n)}</h3><div class="pd">${p.pr.filter(x=>!x.tbd).length} practice${p.ent?" · "+esc(p.ent):""}</div>${p.pr.map(x=>{const s=nS(x);return `<div class="pr${s?"":" zero"}${x.tbd?" dash":""}"><span class="nm">${esc(x.n)}${hd(x)}</span><span class="ct">${nA(x)} amb. · ${s} serv.</span><span class="bar"><i style="width:${(s/max*100).toFixed(1)}%"></i></span></div>`}).join("")}</div>`).join("");
+const G={};P.forEach(p=>p.pr.forEach(x=>{const h=(H[x.n]||[])[0];const k=h?h.replace(" (a.i.)",""):"Head da definire";(G[k]=G[k]||[]).push({p:p.k,n:x.n,ai:/a\.i\./.test(h||"")})}));
+const ND="Head da definire",GK=Object.keys(G).sort((a,b)=>(a===ND)-(b===ND)||G[b].length-G[a].length);
+document.getElementById("heads").innerHTML=GK.map(k=>`<div class="hl"><div class="who"${k===ND?' style="color:var(--acc)"':""}>${esc(k)}<span>${esc(ROLE[k]||"")}</span></div><div class="k">${G[k].length}</div><div class="chips">${G[k].map(c=>`<span class="chip p" data-p="${c.p}">${esc(c.n)}${c.ai?"<i>a.i.</i>":""}</span>`).join("")}</div></div>`).join("");
+const nLB=(G["Lorenzo Bacciardi"]||[]).filter(c=>c.ai).length,nND=(G[ND]||[]).length;
+document.getElementById("hsub").textContent=`Dall'organigramma AS-IS: ${GK.length-1} Head per ${tot.pr} practice. Lorenzo Bacciardi ne copre ${nLB} ad interim; ${nND} non hanno ancora un Head.`;
 const OGGI=[["Assistenza continuativa",1],["Contenzioso estero",1],["Contrattualistica commerciale",3],["Costituzione e strutturazione societaria",3],["Fiscalità internazionale – adempimenti",1],["Gestione rapporto e recupero crediti",2],["Global Mobility – assegnazioni e assunzioni",3],["Global Mobility – compliance ricorrente",1],["Global Mobility – immigrazione e cittadinanza",3],["M&A Legal",2],["Operazioni straordinarie",4],["Pareri e quesiti",5,1],["Rapporti tra soci e governance",2],["Real Estate – successioni e patrimonio",3],["Real Estate – transazioni",1],["Segreteria societaria",1],["Transfer Pricing – advisory e contenzioso",9],["Transfer Pricing – documentazione",7]];
 document.getElementById("oggi").innerHTML=OGGI.map(([n,c,h])=>`<span class="chip${h?" hot":""}">${esc(n)} <small>${c}</small></span>`).join("");
 const pick=(pk,pn)=>P.find(p=>p.k===pk).pr.find(x=>x.n===pn);
@@ -201,7 +231,7 @@ const block=(pk,label,role,names,on,rest)=>{const p=P.find(x=>x.k===pk);return `
 document.getElementById("mock").innerHTML=block("lt","Legal & Tax","pillar principale",["Corporate Law","Tax"],["Operazioni societarie e sul capitale","Fiscalità delle operazioni straordinarie e delle riorganizzazioni"],"… e le altre practice di Legal & Tax con servizi a catalogo")+block("sa","Strategic Advisory","pillar secondario",["M&A"],["Valutazioni, due diligence e ricerca controparti"],"… e le altre practice di Strategic Advisory");
 const tag=c=>{const sh=!own(c),id=sh?c.slice(1):c;return `<div>${esc(S[id]||id)}${sh?'<span class="tag c">condiviso da Legal &amp; Tax</span>':""}${Q.has(id)&&!sh?'<span class="tag q">da confermare</span>':""}${BOZ.has(id)?'<span class="tag b">in bozza</span>':""}</div>`};
 const det=document.getElementById("detail");
-det.insertAdjacentHTML("beforeend",P.map(p=>`<div class="pil" data-p="${p.k}" style="margin-top:28px"><div class="ph2"><h2>${AR}${esc(p.n)}</h2><span class="sub">${p.pr.filter(x=>!x.tbd).length} practice · ${p.pr.filter(x=>!x.tbd).reduce((t,x)=>t+nA(x),0)} ambiti${p.ent?" · entità "+esc(p.ent):""}</span></div><div class="grid">${p.pr.map(x=>`<div class="pc${x.tbd?" tbd":""}"><h3>${esc(x.n)}</h3><div class="meta">${esc(x.d)}</div><ul>${x.a.map(a=>{const c=a[1].length,ex=a[2]?'<span class="tag q">ambito proposto, non nel documento</span>':"";return c?`<li><details><summary><span class="a">${esc(a[0])}${ex}</span><span class="n">${c}</span></summary><div class="sv">${a[1].map(tag).join("")}</div></details></li>`:`<li><div><span>${esc(a[0])}</span><span class="n z">0</span></div></li>`}).join("")}</ul></div>`).join("")}</div></div>`).join(""));
+det.insertAdjacentHTML("beforeend",P.map(p=>`<div class="pil" data-p="${p.k}" style="margin-top:28px"><div class="ph2"><h2>${AR}${esc(p.n)}</h2><span class="sub">${p.pr.filter(x=>!x.tbd).length} practice · ${p.pr.filter(x=>!x.tbd).reduce((t,x)=>t+nA(x),0)} ambiti${p.ent?" · entità "+esc(p.ent):""}</span></div><div class="grid">${p.pr.map(x=>`<div class="pc${x.tbd?" tbd":""}"><h3>${esc(x.n)}</h3><div class="meta">${meta(x)}</div><ul>${x.a.map(a=>{const c=a[1].length,ex=a[2]?'<span class="tag q">ambito proposto, non nel documento</span>':"";return c?`<li><details><summary><span class="a">${esc(a[0])}${ex}</span><span class="n">${c}</span></summary><div class="sv">${a[1].map(tag).join("")}</div></details></li>`:`<li><div><span>${esc(a[0])}</span><span class="n z">0</span></div></li>`}).join("")}</ul></div>`).join("")}</div></div>`).join(""));
 const D=[
 ["Il raggruppamento sotto il pillar è la practice","Le 19 practice del documento, non i 12 dipartimenti di oggi. Il dipartimento resta come riferimento interno (Head, entità, permessi).","<b>Proposta:</b> sì, practice."],
 ["Transfer Pricing dentro la practice Tax","Nel documento Transfer Pricing e fiscalità internazionale sono due ambiti della practice Tax, insieme a IVA e contenzioso; oggi TP è un dipartimento a sé.","<b>Proposta:</b> come il documento. Se lo Studio vuole TP come practice autonoma, si aggiunge."],
@@ -210,6 +240,7 @@ const D=[
 ["Ambiti non presenti nel documento","Servizi molto venduti come valutazioni, due diligence e ricerca investitori non hanno un ambito proprio in M&A; i pareri oggi sono un ambito trasversale.","<b>Proposta:</b> un ambito in più in M&A; i pareri dentro l'ambito della materia, non più trasversali."],
 ["Real Estate su tre practice","Legal & Tax (compravendita, locazione), Succession & Estate Planning (successioni), Real Estate Investment & Development in Strategic Advisory (operazioni di sviluppo).","<b>Proposta:</b> come il documento; le operazioni di sviluppo passano a Strategic Advisory."],
 ["Private Wealth","Due practice senza dipartimento e senza servizi propri. Oggi mostra 3 servizi immobiliari di Legal & Tax, tra cui la locazione, che c'entra poco.","<b>Proposta:</b> restano condivisi solo successioni e adempimenti dichiarativi; indicare chi segue le due practice."],
+["Head delle practice","Customs Law e Succession & Estate Planning nascono dall'area di Tommaso Fonti; Real Estate Investment & Development e le due practice di Private Wealth non hanno un Head. Dove l'Head è ad interim, il catalogo oggi indica come riferimento l'of counsel o il professionista dell'area.","<b>Proposta:</b> nel configuratore l'Head è quello dell'organigramma; il riferimento operativo resta un'informazione in più. Assegnare un Head alle practice scoperte."],
 ["Collocazioni da confermare","25 servizi hanno una collocazione proposta da verificare con gli Head (segnati nella mappa).","<b>Proposta:</b> ogni Head conferma la propria practice."]];
 document.getElementById("dec").innerHTML=D.map(([t,p,r])=>`<div class="dc"><h3>${esc(t)}</h3><p>${esc(p)}</p><p class="pro">${r}</p></div>`).join("");
 }
