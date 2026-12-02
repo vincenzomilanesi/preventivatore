@@ -57,6 +57,14 @@ select { font: inherit; padding: 9px 10px; border: 1px solid var(--c-border); bo
 .dati dd { margin: 0; overflow-wrap: anywhere; }
 .inline-actions { display: flex; gap: 8px; margin-top: 8px; }
 .actions { display: flex; justify-content: space-between; margin-top: 16px; }
+.pillar-box { display: flex; flex-direction: column; gap: 8px; }
+.pillars { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.pillar-card { text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 14px; min-height: 110px; }
+.pillar-card:hover { border-color: var(--c-primary); }
+.pillar-card[aria-pressed="true"] { border-color: var(--c-primary); box-shadow: inset 0 0 0 1px var(--c-primary); background: #eef2f8; }
+.p-nome { font-weight: 600; }
+.p-desc { color: var(--c-muted); font-size: 14px; }
+.p-meta { color: var(--c-muted); font-size: 13px; margin-top: auto; }
 @media (max-width: 600px) {
   .top { padding: 12px 16px; }
   .dati { grid-template-columns: 1fr; gap: 0; }

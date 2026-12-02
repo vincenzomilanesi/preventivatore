@@ -9,10 +9,11 @@
  *   DB_CATALOGO_ID        ID del Google Sheet DB_Catalogo (SERVIZI, ATTIVITA, PILLAR, _LISTE)
  *   PREVENTIVI_FOLDER_ID  ID della cartella Drive "Preventivi" (creata dal setup)
  *   IMPORT_FOLDER_ID      ID della cartella Drive "import_hubspot" (creata dal setup)
+ *   CATALOGO_FOLDER_ID    ID della cartella Drive "catalogo" con le versioni pubblicate (creata dal setup)
  *   OTP_TTL_MIN           validità codice OTP in minuti (default 10)
  *   SESSION_TTL_MIN       durata sessione in minuti, rinnovata a ogni chiamata (default 240, max 360)
  */
-var APP_VERSION = '0.4.1';
+var APP_VERSION = '0.5.0';
 
 /**
  * Valori ammessi nelle tendine del foglio Utenti (create da "Inizializza / verifica struttura").
@@ -37,6 +38,7 @@ var REGISTRO_SCHEMA = {
   Referenti: ['ID_REFERENTE', 'ID_ELIBRA', 'ID_HUBSPOT', 'ID_CLIENTE', 'NOME', 'COGNOME', 'EMAIL', 'TELEFONO', 'ORIGINE',
               'STATO_HUBSPOT', 'CREATO_DA', 'CREATO_IL', 'AGGIORNATO_IL', 'ESPORTATO_IL', 'RICERCA'],
   Report_import: ['TS', 'IMPORT', 'ESITO', 'ID_HUBSPOT', 'NOME', 'DETTAGLIO'],
+  Report_catalogo: ['TS', 'ESITO', 'FOGLIO', 'RIGA', 'ID', 'REGOLA', 'MESSAGGIO'],
   Entita: ['ENTITA', 'RAGIONE_SOCIALE', 'SEDE_LEGALE', 'SEDI', 'PIVA', 'CF', 'PEC', 'TELEFONO', 'EMAIL', 'SITO',
            'LOGO_URL'],
   RegistroPreventivi: ['NUMERO', 'DATA', 'UTENTE', 'PILLAR', 'ID_CLIENTE', 'CLIENTE', 'ENTITA', 'SERVIZI', 'TOTALE',
@@ -48,11 +50,14 @@ var REGISTRO_SCHEMA = {
 
 var PARAMETRI_DEFAULT = [
   ['versione_catalogo', '', 'Versione del catalogo pubblicata (scritta da "Verifica e pubblica catalogo")'],
-  ['nota_mail_otp', 'Codice di accesso al Preventivatore Bacciardi Partners', 'Oggetto della mail OTP']
+  ['nota_mail_otp', 'Codice di accesso al Preventivatore Bacciardi Partners', 'Oggetto della mail OTP'],
+  ['stati_pubblicabili', 'Da validare;Validato', 'Stati dei servizi pubblicati nel portale (separati da ;). ' +
+    'Dopo una modifica rilanciare "Verifica e pubblica catalogo"'],
+  ['catalogo_file_id', '', 'File Drive della versione pubblicata (scritto da "Verifica e pubblica catalogo")']
 ];
 
 /** Fogli scritti come testo semplice (formato @): CAP, P.IVA e ID HubSpot non devono diventare numeri. */
-var TEXT_SHEETS = ['Clienti', 'Referenti', 'Report_import'];
+var TEXT_SHEETS = ['Clienti', 'Referenti', 'Report_import', 'Report_catalogo'];
 
 /**
  * Colonne degli export HubSpot (chiave logica → intestazioni ammesse, italiano e inglese).
@@ -139,6 +144,29 @@ var PAESE_ALIAS = {
 
 var DB_CATALOGO_SHEETS = ['SERVIZI', 'ATTIVITA', 'PILLAR', '_LISTE'];
 
+/**
+ * Colonne di DB_Catalogo (uguali a scripts/common.py). Le colonne formula si ignorano: il validatore ricalcola.
+ * I valori ammessi (STATO, ENTITA, AMBITO, DIP…) si leggono dal foglio _LISTE, non da qui.
+ */
+var CATALOGO_COLS = {
+  SERVIZI: ['ID_SERVIZIO', 'PILLAR', 'PILLAR_AGGIUNTIVI', 'AMBITO', 'SERVIZIO', 'DIP_OWNER', 'DIP_CONTRIBUTORI', 'ENTITA',
+    'DESCRIZIONE_PREVENTIVO', 'INCLUSO', 'ESCLUSO', 'VENDIBILITA', 'NATURA', 'MODELLO_PREZZO', 'MODALITA_AMMESSE',
+    'UNITA_PREZZO', 'DRIVER', 'ROUND_INCLUSI', 'ESTERNI', 'STATO', 'LIVELLO_COMPLETEZZA', 'PRATICHE_ANNO', 'FONTE', 'NOTE',
+    'N_ATTIVITA', 'ORE_MIN_TOT', 'ORE_MAX_TOT', 'CHECK'],
+  ATTIVITA: ['ID_ATTIVITA', 'ID_SERVIZIO', 'SEQ', 'COD_LIBRERIA', 'ATTIVITA', 'QUANDO', 'CONDIZIONE_DRIVER', 'QTA_STD', 'UNITA',
+    'ORE_MIN', 'ORE_MAX', 'RUOLO', 'GG_MIN', 'GG_MAX', 'MILESTONE_FATT', 'TERZI', 'TEMPLATE', 'OUTPUT', 'TESTO_FONTE_EFFORT',
+    'TESTO_FONTE_ELAPSED', 'FONTE', 'NOTE', 'CHECK'],
+  PILLAR: ['PILLAR', 'DESCRIZIONE', 'TIPO', 'ORDINE', 'ATTIVO', 'N_SERVIZI']
+};
+var CATALOGO_FORMULA_COLS = ['N_ATTIVITA', 'ORE_MIN_TOT', 'ORE_MAX_TOT', 'CHECK', 'N_SERVIZI'];
+var CATALOGO_STATI_ATTIVI = ['Da validare', 'Validato'];   // R2: servizio attivo senza attività = errore
+var CATALOGO_LIVELLO = [0, 1, 2, 3, 4];
+var CATALOGO_PILLAR_SEP = ';';
+/** Colonne di _LISTE con i valori ammessi (intestazione in riga 1, valori sotto). */
+var CATALOGO_LISTE = ['TIPO_PILLAR', 'ENTITA', 'VENDIBILITA', 'NATURA', 'MODELLO_PREZZO', 'MODALITA', 'ESTERNI', 'STATO',
+  'QUANDO', 'RUOLO', 'SINO', 'DIP', 'COD_LIBRERIA', 'AMBITO'];
+var CATALOGO_REPORT_MAX = 3000;
+
 function cfg_() {
   var p = PropertiesService.getScriptProperties().getProperties();
   return {
@@ -148,6 +176,7 @@ function cfg_() {
     DB_CATALOGO_ID: p.DB_CATALOGO_ID || '',
     PREVENTIVI_FOLDER_ID: p.PREVENTIVI_FOLDER_ID || '',
     IMPORT_FOLDER_ID: p.IMPORT_FOLDER_ID || '',
+    CATALOGO_FOLDER_ID: p.CATALOGO_FOLDER_ID || '',
     OTP_TTL_MIN: Math.min(Number(p.OTP_TTL_MIN || 10), 30),
     SESSION_TTL_MIN: Math.min(Number(p.SESSION_TTL_MIN || 240), 360)   // CacheService: max 6 ore
   };

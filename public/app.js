@@ -1,11 +1,11 @@
 /* Preventivatore Bacciardi Partners – portale (fase 1, "in bianco").
- * JS vanilla, zero build. Macchina a viste: login → otp → home (stepper con passi segnaposto).
+ * JS vanilla, zero build. Macchina a viste: login → otp → home (stepper: Pillar e Cliente attivi, gli altri segnaposto).
  * Tutte le chiamate passano da api() → POST /api/gas → Apps Script. Nessun calcolo lato client.
  */
 (function () {
   'use strict';
 
-  var WEB_VERSION = '0.4.1';
+  var WEB_VERSION = '0.5.0';
   var TOKEN_KEY = 'prv_token';        // sessionStorage: la sessione muore con la scheda
   var DRAFT_KEY = 'prv_draft_v1';     // localStorage: bozza del preventivo in corso
 
@@ -37,13 +37,14 @@
     SERVER_ERROR: 'Errore interno. Riprova; se persiste contatta l\'amministratore.',
     NETWORK: 'Connessione assente o interrotta.',
     QUERY_INVALID: 'Scrivi almeno 2 lettere o cifre (massimo 80 caratteri).',
-    NOT_FOUND: 'Cliente non trovato: potrebbe essere stato modificato. Cercalo di nuovo.'
+    NOT_FOUND: 'Cliente non trovato: potrebbe essere stato modificato. Cercalo di nuovo.',
+    CATALOGO_NON_DISPONIBILE: 'Catalogo dei servizi non disponibile. Contatta l\'amministratore.'
   };
 
   var SEARCH_DELAY_MS = 350;
 
   var state = { view: 'login', email: '', user: null, server: null, step: 0,
-    cliente: { q: '', seq: 0, timer: null, dettaglio: null } };
+    cliente: { q: '', seq: 0, timer: null, dettaglio: null }, pillar: { data: null } };
   var app = document.getElementById('app');
 
   // ------------------------------------------------------------------ util
@@ -155,6 +156,56 @@
     ]);
   }
 
+  // ------------------------------------------------------------------ passo Pillar
+  // Pillar del catalogo PUBBLICATO (attivi e con servizi). Nella bozza: nome del pillar + versione del catalogo.
+  function stepPillar() {
+    var box = el('div', { class: 'pillar-box', id: 'pillarBox' }, [el('p', { class: 'hint', text: 'Caricamento…' })]);
+    if (state.pillar.data) fill(state.pillar.data);
+    else api('catalogo.pillar').then(function (r) {
+      if (!r.ok) { box.replaceChildren(el('p', { class: 'msg', role: 'alert', text: errText(r.error) })); return; }
+      state.pillar.data = r.data;
+      fill(r.data);
+    });
+
+    function fill(d) {
+      if (!d.versione || !d.pillar.length) {
+        box.replaceChildren(el('p', { class: 'msg', role: 'alert', id: 'pillarAvviso', text: !d.versione
+          ? 'Il catalogo dei servizi non è ancora stato pubblicato: contatta l\'amministratore.'
+          : 'Nessun pillar disponibile nel catalogo pubblicato: contatta l\'amministratore.' }));
+        return;
+      }
+      var draft = loadDraft();
+      var cur = draft.pillar && draft.pillar.nome;
+      var found = d.pillar.some(function (p) { return p.nome === cur; });
+      if (found && draft.pillar.versione !== d.versione) { draft.pillar.versione = d.versione; saveDraft(draft); }
+      var parts = [el('p', { class: 'hint', text: 'Scegli il pillar del preventivo. I pillar trasversali raccolgono servizi di più dipartimenti.' })];
+      if (cur && !found) {
+        parts.push(el('p', { class: 'msg', role: 'alert', id: 'pillarAvviso',
+          text: 'Il pillar scelto in precedenza ("' + cur + '") non è più disponibile: scegline un altro.' }));
+      }
+      parts.push(el('div', { class: 'pillars', id: 'pillarLista' }, d.pillar.map(function (p) {
+        return el('button', { type: 'button', class: 'pillar-card', 'aria-pressed': p.nome === cur ? 'true' : 'false',
+          'data-pillar': p.nome, on: { click: function () { scegli(p); } } }, [
+          el('span', { class: 'p-nome', text: p.nome }),
+          el('span', { class: 'p-desc', text: p.descrizione || '' }),
+          el('span', { class: 'p-meta', text: p.nServizi + (p.nServizi === 1 ? ' servizio' : ' servizi') +
+            (p.tipo === 'Trasversale' ? ' · trasversale' : '') })
+        ]);
+      })));
+      box.replaceChildren.apply(box, parts);
+    }
+
+    function scegli(p) {
+      var d = loadDraft();
+      var prev = d.pillar && d.pillar.nome;
+      d.pillar = { nome: p.nome, versione: state.pillar.data.versione };
+      if (prev && prev !== p.nome) { delete d.ambito; delete d.servizi; }   // dipendono dal pillar
+      saveDraft(d);
+      render();
+    }
+    return [box];
+  }
+
   // ------------------------------------------------------------------ passo Cliente
   // Nella bozza (localStorage) restano solo gli ID scelti, mai i dati del cliente.
   function stepCliente(draft) {
@@ -263,7 +314,7 @@
     return [box, el('div', { class: 'inline-actions' }, [cambia])];
   }
 
-  var STEP_VIEWS = { cliente: stepCliente };
+  var STEP_VIEWS = { pillar: stepPillar, cliente: stepCliente };
 
   function setStep(i) {
     var d = loadDraft();
@@ -293,7 +344,7 @@
   }
 
   document.getElementById('btnLogout').addEventListener('click', function () {
-    api('auth.logout').then(function () { setToken(null); state.user = null; state.cliente.dettaglio = null; go('login'); });
+    api('auth.logout').then(function () { setToken(null); state.user = null; state.cliente.dettaglio = null; state.pillar.data = null; go('login'); });
   });
   document.getElementById('vWeb').textContent = WEB_VERSION;
 

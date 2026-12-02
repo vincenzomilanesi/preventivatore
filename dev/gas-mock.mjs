@@ -9,9 +9,11 @@ import vm from 'node:vm';
 import crypto from 'node:crypto';
 
 export function createGas({ root, props = {}, sheets = {}, catalogo = null, files = [] }) {
+  // catalogo: {SERVIZI, ATTIVITA, PILLAR, _LISTE} come array di righe (getValues) – vedi dev/catalogo_fixture.py
   const mails = [];
   const validations = []; // {sheet, row, col, rows, cols, rule}
   const store = new Map(); // cache: key -> {v, exp}
+  const driveFiles = new Map(); // file Drive creati: id -> {name, content, mime}
   const now = () => Date.now();
   const sheetObj = (name) => {
     const data = sheets[name];
@@ -101,8 +103,20 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
     },
     DriveApp: {
       getFolderById: (id) => {
+        if (id && id === props.CATALOGO_FOLDER_ID) {
+          return { createFile: (name, content, mime) => {
+            const fid = 'file-' + (driveFiles.size + 1);
+            driveFiles.set(fid, { name, content: String(content), mime });
+            return { getId: () => fid, getName: () => name };
+          } };
+        }
         if (id !== props.IMPORT_FOLDER_ID) throw new Error('folder not found');
         return { getFiles: () => { const l = files.slice(); return { hasNext: () => l.length > 0, next: () => l.shift() }; } };
+      },
+      getFileById: (id) => {
+        const f = driveFiles.get(id);
+        if (!f) throw new Error('file not found');
+        return { getName: () => f.name, getBlob: () => ({ getDataAsString: () => f.content }) };
       },
     },
     SpreadsheetApp: {
@@ -117,7 +131,9 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: {
       getUuid: () => crypto.randomUUID(),
-      formatDate: (d, tz, fmt) => d.toISOString().slice(0, 16).replace('T', ' '),
+      // solo i formati usati dal backend; ora UTC (il fuso non conta nei test)
+      formatDate: (d, tz, fmt) => { const i = d.toISOString(); const m = { yyyy: i.slice(0, 4), MM: i.slice(5, 7), dd: i.slice(8, 10),
+        HH: i.slice(11, 13), mm: i.slice(14, 16), ss: i.slice(17, 19) }; return fmt.replace(/yyyy|MM|dd|HH|mm|ss/g, (k) => m[k]); },
       DigestAlgorithm: { SHA_256: 'sha256' },
       computeDigest: (alg, s) => [...crypto.createHash(alg).update(s, 'utf8').digest()].map((b) => (b > 127 ? b - 256 : b)),
     },
@@ -128,7 +144,7 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
   };
   vm.createContext(ctx);
   const dir = path.join(root, 'apps-script');
-  for (const f of ['Config.gs', 'Logic.gs', 'Code.gs', 'Auth.gs', 'Setup.gs', 'Import.gs', 'Clienti.gs']) {
+  for (const f of ['Config.gs', 'Logic.gs', 'Code.gs', 'Auth.gs', 'Setup.gs', 'Import.gs', 'Clienti.gs', 'Catalogo.gs']) {
     vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
   }
   return {
@@ -139,6 +155,7 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
     escapes,
     sheetObj,
     cache: store,
+    driveFiles,
     doPost: (obj) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(obj) } }).getContent()),
     lastOtp: (email) => {
       const m = [...mails].reverse().find((x) => x.to === email);
@@ -172,6 +189,7 @@ export function seedSheets() {
     Clienti: [schema().Clienti.slice()],
     Referenti: [schema().Referenti.slice()],
     Report_import: [['TS', 'IMPORT', 'ESITO', 'ID_HUBSPOT', 'NOME', 'DETTAGLIO']],
+    Report_catalogo: [schema().Report_catalogo.slice()],
     Contatori: [['CHIAVE', 'VALORE'], ['PRV-2026', 0]],
   };
 }

@@ -10,14 +10,27 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { execFileSync } from 'node:child_process';
 import { createGas, seedSheets, seedClienti } from './gas-mock.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.argv[2] || 8787);
 const GAS_PORT = PORT + 1;
 const SECRET = 'dev-secret';
-const gas = createGas({ root: ROOT, props: { PROXY_SECRET: SECRET, ALLOWED_DOMAINS: 'test.invalid' }, sheets: seedSheets() });
+// catalogo: db/DB_Catalogo.xlsx letto con dev/catalogo_fixture.py (python3 + openpyxl) e pubblicato all'avvio
+let catalogo = null;
+try {
+  catalogo = JSON.parse(execFileSync('python3', ['-I', path.join(ROOT, 'dev/catalogo_fixture.py'), ROOT],
+    { maxBuffer: 64 * 1024 * 1024 }).toString()).sheets;
+} catch (e) { console.warn('catalogo non caricato (serve python3 + openpyxl):', e.message); }
+const gas = createGas({ root: ROOT, sheets: seedSheets(), catalogo,
+  props: { PROXY_SECRET: SECRET, ALLOWED_DOMAINS: 'test.invalid', DB_CATALOGO_ID: 'db-dev', CATALOGO_FOLDER_ID: 'catalogo-dev' } });
 seedClienti(gas);
+if (catalogo && !process.env.DEV_NO_CATALOGO) {
+  const v = gas.ctx.verificaCatalogo_();
+  if (v.errori && !v.errori.length) console.log('catalogo pubblicato:', gas.ctx.pubblicaCatalogo_(v).versione);
+  else console.warn('catalogo NON pubblicato:', v.erroreLettura || v.errori.length + ' errori');
+}
 const { onRequestPost } = await import(pathToFileURL(path.join(ROOT, 'functions/api/gas.js')).href);
 
 // --- finto Apps Script con redirect 302

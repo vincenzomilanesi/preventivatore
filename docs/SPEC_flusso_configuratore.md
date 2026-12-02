@@ -154,6 +154,27 @@ Prova sui file reali (solo locale): 3.387 aziende eLibra (13 scarti, 134 avvisi 
 
 **Utenti (24/11):** Martina Cangiotti DIP = OPE, profilo admin confermato. Dominio `bacciardistudiolegale.it` non ammesso.
 
+## 5quater. Passo Pillar e catalogo pubblicato (02/12/2026, v0.5.0)
+
+Il portale legge solo la **versione pubblicata** del catalogo, mai DB_Catalogo "vivo".
+
+| # | Decisione |
+|---|---|
+| P1 | Servizi pubblicati = STATO in `stati_pubblicabili` (Parametri). In collaudo `Da validare;Validato`; a validazione conclusa → `Validato` e ripubblicare |
+| P2 | Pubblica solo un admin, dal menu del foglio Registro *Preventivatore › Verifica e pubblica catalogo* |
+| P3 | Pillar non attivi (es. "Da definire") e pillar senza servizi pubblicati non compaiono |
+
+Menu: legge SERVIZI/ATTIVITA/PILLAR/_LISTE → validatore (porting 1:1 di `scripts/validate.py`, parità verificata da
+`dev/test_catalogo.mjs` sul DB reale e su un DB con errori R1–R5) → foglio `Report_catalogo` (sintesi + errori + avvisi).
+Con errori bloccanti non pubblica. Senza errori mostra l'anteprima (pillar e servizi visibili) e chiede conferma; poi
+salva `catalogo_AAAAMMGG-HHMMSS.json` nella cartella Drive `catalogo` (le versioni precedenti restano), aggiorna
+`versione_catalogo` e `catalogo_file_id` in Parametri, scrive nel Log. Valori ammessi letti da `_LISTE`.
+Versione = pillar (con ID servizi), servizi pubblicati (totali ore ricalcolati, solo attività QUANDO=Sempre),
+loro attività, dipartimenti con head (per firmatario/capofila, decisioni A e H), ambiti.
+
+Portale: azione `catalogo.pillar` → schede dei pillar (nome, descrizione, n. servizi, "trasversale"). Bozza:
+`{pillar: {nome, versione}}`; cambiando pillar si azzerano ambito e servizi; pillar sparito dal catalogo → avviso.
+
 ## 6. Prossimi passi (19/11)
 1. Analisi dell'export **Aziende** HubSpot caricato da Vincenzo → struttura del foglio `Clienti` e mappatura colonne.
 2. Dettaglio §5 (campi nuovo cliente, formato CSV import HubSpot).

@@ -10,6 +10,7 @@ function onOpen() {
     .addItem('Sblocca utente (limite codici OTP)', 'menuSbloccaUtente')
     .addSeparator()
     .addItem('Importa anagrafiche (eLibra o HubSpot)', 'menuImportaHubspot')
+    .addItem('Verifica e pubblica catalogo', 'menuPubblicaCatalogo')
     .addSeparator()
     .addItem('Dati di prova (utente test)', 'menuDatiProva')
     .addToUi();
@@ -130,6 +131,12 @@ function setupStructure_() {
     props.setProperty('IMPORT_FOLDER_ID', imp.getId());
     out.push('+ cartella Drive "import_hubspot" creata');
   }
+  if (!props.getProperty('CATALOGO_FOLDER_ID')) {
+    var par3 = DriveApp.getFileById(ss.getId()).getParents();
+    var catf = par3.hasNext() ? par3.next().createFolder('catalogo') : DriveApp.createFolder('catalogo');
+    props.setProperty('CATALOGO_FOLDER_ID', catf.getId());
+    out.push('+ cartella Drive "catalogo" creata (versioni pubblicate del catalogo)');
+  }
   ['ALLOWED_DOMAINS', 'DB_CATALOGO_ID'].forEach(function (k) {
     if (!props.getProperty(k)) out.push('⚠ manca la proprietà script ' + k + ' (da impostare a mano)');
   });
@@ -201,6 +208,14 @@ function verifyConfig_() {
   } catch (e) {
     chk(false, '', 'IMPORT_FOLDER_ID non valido: eseguire Inizializza struttura');
   }
+  try {
+    DriveApp.getFolderById(c.CATALOGO_FOLDER_ID);
+    chk(true, 'Cartella catalogo accessibile', '');
+  } catch (e) {
+    chk(false, '', 'CATALOGO_FOLDER_ID non valido: eseguire Inizializza struttura');
+  }
+  var ver = param_('versione_catalogo');
+  lines.push(ver ? 'ℹ Catalogo pubblicato: versione ' + ver : 'ℹ Catalogo non ancora pubblicato (menu "Verifica e pubblica catalogo")');
   var users = rowsToObjects_(sheet_('Utenti').getDataRange().getValues())
     .filter(function (u) { return isYes_(u.ATTIVO); });
   chk(users.length > 0, 'Utenti attivi: ' + users.length, 'Nessun utente attivo in Utenti');

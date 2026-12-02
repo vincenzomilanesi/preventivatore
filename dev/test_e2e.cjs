@@ -38,8 +38,32 @@ const t = (n, c) => { console.log(`${c ? '✔' : '✖'} ${n}`); if (!c) fails++;
   await page.waitForSelector('.stepper');
   t('home con stepper', (await page.locator('.stepper li').count()) === 7);
   t('nome utente in testata', (await page.textContent('#userName')).includes('Mario Rossi'));
-  t('versioni in piè di pagina', /server [0-9.]+ · catalogo 20261118-164303/.test(await page.textContent('#versionInfo')));
+  t('versioni in piè di pagina', /server [0-9.]+ · catalogo \d{8}-\d{6}/.test(await page.textContent('#versionInfo')));
   await page.screenshot({ path: `${OUT}/02_home.png` });
+
+  // ---- passo Pillar (catalogo reale pubblicato dal server di sviluppo)
+  await page.waitForSelector('.pillar-card');
+  t('passo Pillar: 3 pillar nell\'ordine del catalogo', (await page.locator('.p-nome').allTextContents()).join('|') ===
+    'Legal & Corporate|Tax & Cross-border|Corporate Finance');
+  t('numero servizi per pillar', (await page.locator('.p-meta').allTextContents()).join('|') === '20 servizi|32 servizi|16 servizi');
+  t('nessun pillar selezionato all\'inizio', (await page.locator('.pillar-card[aria-pressed="true"]').count()) === 0);
+  await page.click('.pillar-card[data-pillar="Tax & Cross-border"]');
+  await page.waitForSelector('.pillar-card[aria-pressed="true"]');
+  t('pillar scelto evidenziato', (await page.getAttribute('.pillar-card[aria-pressed="true"]', 'data-pillar')) === 'Tax & Cross-border');
+  let bz = JSON.parse(await page.evaluate(() => localStorage.getItem('prv_draft_v1')));
+  t('bozza: pillar + versione catalogo', bz.pillar.nome === 'Tax & Cross-border' && /^\d{8}-\d{6}$/.test(bz.pillar.versione));
+  await page.screenshot({ path: `${OUT}/02b_pillar.png` });
+  await page.reload();
+  await page.waitForSelector('.pillar-card[aria-pressed="true"]');
+  t('dopo ricarica: pillar conservato', (await page.getAttribute('.pillar-card[aria-pressed="true"]', 'data-pillar')) === 'Tax & Cross-border');
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('prv_draft_v1')); d.pillar.nome = 'Pillar Rimosso'; localStorage.setItem('prv_draft_v1', JSON.stringify(d)); });
+  await page.reload();
+  await page.waitForSelector('#pillarAvviso');
+  t('pillar non più nel catalogo: avviso e nessuna selezione', (await page.textContent('#pillarAvviso')).includes('Pillar Rimosso') &&
+    (await page.locator('.pillar-card[aria-pressed="true"]').count()) === 0);
+  await page.click('.pillar-card[data-pillar="Legal & Corporate"]');
+  await page.waitForSelector('.pillar-card[aria-pressed="true"][data-pillar="Legal & Corporate"]');
+  t('nuova scelta toglie l\'avviso', (await page.locator('#pillarAvviso').count()) === 0);
 
   // ---- passo Cliente
   await page.click('text=Avanti →');
@@ -98,7 +122,9 @@ const t = (n, c) => { console.log(`${c ? '✔' : '✖'} ${n}`); if (!c) fails++;
   const m = await (await mobile.request.get(`${BASE}/__dev/otp?email=mario.rossi@test.invalid`)).json();
   await mobile.fill('#otp', m.otp);
   await mobile.click('button[type=submit]');
-  await mobile.waitForSelector('.stepper');
+  await mobile.waitForSelector('.pillar-card');
+  t('mobile: pillar senza scroll orizzontale', (await mobile.evaluate(() => document.documentElement.scrollWidth)) <= 390);
+  await mobile.screenshot({ path: `${OUT}/02c_pillar_mobile.png` });
   await mobile.click('.stepper li:nth-child(2) button');
   await mobile.fill('#clienteQ', 'alfa');
   await mobile.waitForSelector('.result');
