@@ -17,6 +17,8 @@ const t = (n, c) => { console.log(`${c ? '✔' : '✖'} ${n}`); if (!c) fails++;
 
   await page.goto(BASE);
   t('vista login', await page.isVisible('#email'));
+  t('login: niente "Esci" in testata', !(await page.isVisible('#btnLogout')));
+  t('logo in testata caricato', await page.evaluate(() => { const i = document.querySelector('.brand-logo'); return i.complete && i.naturalWidth > 0; }));
   await page.screenshot({ path: `${OUT}/01_login.png` });
 
   await page.fill('#email', 'nome@gmail.com');
@@ -111,6 +113,74 @@ const t = (n, c) => { console.log(`${c ? '✔' : '✖'} ${n}`); if (!c) fails++;
   await page.waitForSelector('.stepper');
   t('dopo ricarica: sessione e passo conservati', (await page.textContent('.step h1')) === 'Ambito');
 
+  // ---- passo Ambito (pillar Legal & Corporate)
+  await page.waitForSelector('.ambito-card');
+  t('ambiti del pillar (10)', (await page.locator('.ambito-card').count()) === 10);
+  await page.click('.ambito-card[data-ambito="Contrattualistica commerciale"]');
+  await page.waitForSelector('.ambito-card[aria-pressed="true"]');
+  await page.click('.ambito-card[data-ambito="Operazioni straordinarie"]');
+  await page.waitForSelector('#ambitoStato:has-text("2 ambiti")');
+  t('due ambiti scelti', (await page.locator('.ambito-card[aria-pressed="true"]').count()) === 2);
+  await page.screenshot({ path: `${OUT}/07_ambito.png` });
+
+  // ---- passo Servizi
+  await page.click('text=Avanti →');
+  await page.waitForSelector('.srv');
+  t('servizi raggruppati per ambito (2 gruppi, 7 servizi)', (await page.locator('.amb-gruppo').count()) === 2 && (await page.locator('.srv').count()) === 7);
+  t('riepilogo vuoto', (await page.textContent('#riepilogo')).includes('Servizi0'));
+  await page.check('#chk-ICL-RED');
+  await page.waitForSelector('.srv[data-id="ICL-RED"] .srv-body');
+  t('servizio scelto: modalità, attività e importo', await page.isVisible('#importo-ICL-RED') &&
+    (await page.locator('.srv[data-id="ICL-RED"] .att li').count()) > 0);
+  await page.fill('#importo-ICL-RED', '1500');
+  await page.waitForSelector('[data-budget="ICL-RED"]:has-text("1.500,00")');
+  t('totale a corpo nel riepilogo', /Totale1\.500,00/.test((await page.textContent('#riepilogo')).replace(/\s/g, '')));
+  const sid2 = await page.getAttribute('.amb-gruppo:nth-of-type(2) .srv >> nth=0', 'data-id');
+  await page.check(`#chk-${sid2}`);
+  await page.waitForSelector(`.srv[data-id="${sid2}"] .srv-body`);
+  await page.click(`.srv[data-id="${sid2}"] .modalita label:has-text("Time & Material")`);
+  await page.waitForSelector(`#tariffa-${sid2}`);
+  const oreMin0 = await page.inputValue(`#oreMin-${sid2}`);
+  t('T&M: ore precompilate dal catalogo', oreMin0 !== '' && Number(oreMin0) > 0);
+  await page.fill(`#tariffa-${sid2}`, '200');
+  await page.waitForSelector(`[data-budget="${sid2}"]:has-text("Budget stimato")`);
+  t('T&M: budget = tariffa × ore', (await page.textContent(`[data-budget="${sid2}"]`)).includes(new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, useGrouping: 'always' }).format(200 * Number(oreMin0))));
+  const opz = page.locator(`.srv[data-id="${sid2}"] .att input[type=checkbox]`);
+  if (await opz.count()) {
+    await opz.first().check();
+    await page.waitForSelector(`.srv[data-id="${sid2}"] .a-qta`);
+    t('attività opzionale: ore aggiornate', Number(await page.inputValue(`#oreMax-${sid2}`)) >= Number(oreMin0));
+  }
+  await page.fill(`#oreMin-${sid2}`, '1');
+  await page.fill(`#oreMax-${sid2}`, '2');
+  await page.waitForSelector(`[data-budget="${sid2}"]:has-text("400,00")`);
+  t('ore modificate a mano → ripristino disponibile', await page.isVisible(`.srv[data-id="${sid2}"] button.link`));
+  t('riepilogo: corpo + T&M', /Totale1\.700,00€–1\.900,00€/.test((await page.textContent('#riepilogo')).replace(/\s/g, '')));
+  await page.screenshot({ path: `${OUT}/08_servizi.png`, fullPage: true });
+  await page.reload();
+  await page.waitForSelector('.srv.scelto');
+  t('dopo ricarica: servizi e importi conservati', (await page.locator('.srv.scelto').count()) === 2 &&
+    (await page.inputValue('#importo-ICL-RED')) === '1500' && (await page.inputValue(`#oreMax-${sid2}`)) === '2');
+  bz = JSON.parse(await page.evaluate(() => localStorage.getItem('prv_draft_v1')));
+  t('bozza: solo ID e valori inseriti', Object.keys(bz.servizi).length === 2 && !JSON.stringify(bz).includes('Redazione'));
+  // togliere un ambito con servizi scelti chiede conferma e li toglie
+  await page.click('.stepper li:nth-child(3) button');
+  await page.waitForSelector('.ambito-card[aria-pressed="true"]');
+  page.once('dialog', (dlg) => dlg.accept());
+  await page.click('.ambito-card[data-ambito="Operazioni straordinarie"]');
+  await page.waitForSelector('#ambitoStato:has-text("1 ambito")');
+  bz = JSON.parse(await page.evaluate(() => localStorage.getItem('prv_draft_v1')));
+  t('ambito tolto: servizi relativi tolti dalla bozza', Object.keys(bz.servizi).join() === 'ICL-RED');
+  // cambio pillar azzera ambiti e servizi
+  await page.click('.stepper li:nth-child(1) button');
+  await page.click('.pillar-card[data-pillar="Corporate Finance"]');
+  await page.waitForSelector('.pillar-card[aria-pressed="true"][data-pillar="Corporate Finance"]');
+  bz = JSON.parse(await page.evaluate(() => localStorage.getItem('prv_draft_v1')));
+  t('cambio pillar: ambiti e servizi azzerati', !bz.ambiti && !bz.servizi);
+  await page.click('.stepper li:nth-child(4) button');
+  await page.waitForSelector('#stepAvviso');
+  t('servizi senza ambito → rimando al passo Ambito', (await page.textContent('#stepAvviso')).includes('ambito'));
+
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   await mobile.goto(BASE);
   const sw = await mobile.evaluate(() => document.documentElement.scrollWidth);
@@ -125,6 +195,18 @@ const t = (n, c) => { console.log(`${c ? '✔' : '✖'} ${n}`); if (!c) fails++;
   await mobile.waitForSelector('.pillar-card');
   t('mobile: pillar senza scroll orizzontale', (await mobile.evaluate(() => document.documentElement.scrollWidth)) <= 390);
   await mobile.screenshot({ path: `${OUT}/02c_pillar_mobile.png` });
+  await mobile.click('.pillar-card[data-pillar="Tax & Cross-border"]');
+  await mobile.click('.stepper li:nth-child(3) button');
+  await mobile.waitForSelector('.ambito-card');
+  await mobile.click('.ambito-card >> nth=0');
+  await mobile.click('.stepper li:nth-child(4) button');
+  await mobile.waitForSelector('.srv');
+  await mobile.check('.srv input[type=checkbox] >> nth=0');
+  await mobile.waitForSelector('.srv-body');
+  await mobile.click('.srv-body .modalita label >> nth=1');
+  await mobile.waitForSelector('.srv-body input[id^=tariffa]');
+  t('mobile: servizi senza scroll orizzontale', (await mobile.evaluate(() => document.documentElement.scrollWidth)) <= 390);
+  await mobile.screenshot({ path: `${OUT}/09_servizi_mobile.png`, fullPage: true });
   await mobile.click('.stepper li:nth-child(2) button');
   await mobile.fill('#clienteQ', 'alfa');
   await mobile.waitForSelector('.result');

@@ -13,8 +13,9 @@ Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HAN
 | Infrastruttura + login OTP | **online** su https://preventivi-bacciardi.pages.dev – collaudo login e mail **chiuso** |
 | Passo Cliente (import eLibra/HubSpot, ricerca, dettaglio) | **fatto** – backend v0.4.1 |
 | Passo Pillar (validatore Apps Script, "Verifica e pubblica catalogo", passo 1 nel portale) | **fatto** – v0.5.0, da mettere in opera (handoff §0bis) |
-| 2 – Identità grafica dal sito | da fare |
-| Altri passi (servizi, importi, note, export, numerazione) | dopo, uno alla volta |
+| Passi Ambito e Servizi (modalità, opzionali, importi, riepilogo) | **fatto** – v0.6.0 |
+| 2 – Identità grafica dal sito | **fatto** – `docs/brand.md` (carta intestata da verificare con lo Studio) |
+| Altri passi (note, dati Studio/Entita, verifica, export PDF/Excel, numerazione) | dopo, uno alla volta |
 
 ## Struttura
 

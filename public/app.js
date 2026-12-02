@@ -1,11 +1,12 @@
 /* Preventivatore Bacciardi Partners – portale (fase 1, "in bianco").
- * JS vanilla, zero build. Macchina a viste: login → otp → home (stepper: Pillar e Cliente attivi, gli altri segnaposto).
- * Tutte le chiamate passano da api() → POST /api/gas → Apps Script. Nessun calcolo lato client.
+ * JS vanilla, zero build. Macchina a viste: login → otp → home (stepper: Pillar, Cliente, Ambito, Servizi attivi).
+ * Tutte le chiamate passano da api() → POST /api/gas → Apps Script. I totali mostrati sono solo un'anteprima:
+ * alla conferma il server ricontrolla e ricalcola tutto.
  */
 (function () {
   'use strict';
 
-  var WEB_VERSION = '0.5.0';
+  var WEB_VERSION = '0.6.0';
   var TOKEN_KEY = 'prv_token';        // sessionStorage: la sessione muore con la scheda
   var DRAFT_KEY = 'prv_draft_v1';     // localStorage: bozza del preventivo in corso
 
@@ -38,13 +39,15 @@
     NETWORK: 'Connessione assente o interrotta.',
     QUERY_INVALID: 'Scrivi almeno 2 lettere o cifre (massimo 80 caratteri).',
     NOT_FOUND: 'Cliente non trovato: potrebbe essere stato modificato. Cercalo di nuovo.',
+    PILLAR_NON_DISPONIBILE: 'Il pillar scelto non è più disponibile: scegline un altro.',
     CATALOGO_NON_DISPONIBILE: 'Catalogo dei servizi non disponibile. Contatta l\'amministratore.'
   };
 
   var SEARCH_DELAY_MS = 350;
 
   var state = { view: 'login', email: '', user: null, server: null, step: 0,
-    cliente: { q: '', seq: 0, timer: null, dettaglio: null }, pillar: { data: null } };
+    cliente: { q: '', seq: 0, timer: null, dettaglio: null }, pillar: { data: null },
+    catalogo: { pillar: null, data: null } };
   var app = document.getElementById('app');
 
   // ------------------------------------------------------------------ util
@@ -199,10 +202,318 @@
       var d = loadDraft();
       var prev = d.pillar && d.pillar.nome;
       d.pillar = { nome: p.nome, versione: state.pillar.data.versione };
-      if (prev && prev !== p.nome) { delete d.ambito; delete d.servizi; }   // dipendono dal pillar
+      if (prev && prev !== p.nome) { delete d.ambiti; delete d.servizi; }   // dipendono dal pillar
       saveDraft(d);
       render();
     }
+    return [box];
+  }
+
+  // ------------------------------------------------------------------ catalogo del pillar (passi Ambito e Servizi)
+  // Una sola chiamata per pillar e versione: ambiti + servizi con attività. Tenuta in memoria, mai nella bozza.
+  function serviziPillar(pillar) {
+    var c = state.catalogo;
+    if (c.data && c.pillar === pillar) return Promise.resolve({ ok: true, data: c.data });
+    return api('catalogo.servizi', { pillar: pillar }).then(function (r) {
+      if (r.ok) { c.pillar = pillar; c.data = r.data; }
+      return r;
+    });
+  }
+
+  /** Messaggio + bottone che porta al passo da completare prima. */
+  function prerequisito(testo, stepIdx, etichetta) {
+    return [el('p', { class: 'avviso', id: 'stepAvviso', text: testo }),
+      el('div', { class: 'inline-actions' }, [el('button', { type: 'button', class: 'primary', text: etichetta,
+        on: { click: function () { setStep(stepIdx); } } })])];
+  }
+
+  /** Carica il catalogo del pillar della bozza e chiama fill(data) dentro box; gestisce errori e versione cambiata. */
+  function conCatalogo(draft, box, fill) {
+    serviziPillar(draft.pillar.nome).then(function (r) {
+      if (!r.ok) {
+        box.replaceChildren.apply(box, r.error === 'PILLAR_NON_DISPONIBILE'
+          ? prerequisito('Il pillar scelto non è più disponibile nel catalogo: scegline un altro.', 0, 'Vai a Pillar')
+          : [el('p', { class: 'msg', role: 'alert', text: errText(r.error) })]);
+        return;
+      }
+      fill(r.data);
+    });
+  }
+
+  // ------------------------------------------------------------------ passo Ambito
+  // Scelta multipla: gli ambiti filtrano i servizi del passo successivo. Nella bozza: d.ambiti = [nomi].
+  function stepAmbito(draft) {
+    if (!draft.pillar || !draft.pillar.nome) return prerequisito('Scegli prima il pillar del preventivo.', 0, 'Vai a Pillar');
+    var box = el('div', { class: 'pillar-box', id: 'ambitoBox' }, [el('p', { class: 'hint', text: 'Caricamento…' })]);
+    conCatalogo(draft, box, function (data) {
+      var sel = (loadDraft().ambiti || []).filter(function (a) { return data.ambiti.some(function (x) { return x.nome === a; }); });
+      box.replaceChildren(
+        el('p', { class: 'hint', text: 'Pillar ' + data.pillar + '. Scegli uno o più ambiti: nel passo successivo vedrai i servizi corrispondenti.' }),
+        el('div', { class: 'ambiti', id: 'ambitoLista' }, data.ambiti.map(function (a) {
+          return el('button', { type: 'button', class: 'ambito-card', 'aria-pressed': sel.indexOf(a.nome) >= 0 ? 'true' : 'false',
+            'data-ambito': a.nome, on: { click: function () { toggle(a.nome); } } }, [
+            el('span', { class: 'p-nome', text: a.nome }),
+            el('span', { class: 'p-meta', text: a.nServizi + (a.nServizi === 1 ? ' servizio' : ' servizi') })
+          ]);
+        })),
+        el('p', { class: 'status', id: 'ambitoStato', text: sel.length ? sel.length + (sel.length === 1 ? ' ambito scelto.' : ' ambiti scelti.') : '' })
+      );
+
+      function toggle(nome) {
+        var d = loadDraft();
+        var cur = (d.ambiti || []).slice();
+        var i = cur.indexOf(nome);
+        if (i >= 0) {
+          var persi = Object.keys(d.servizi || {}).filter(function (id) {
+            return data.servizi.some(function (s) { return s.id === id && s.ambito === nome; });
+          });
+          if (persi.length && !window.confirm('Togliendo l\'ambito "' + nome + '" si tolgono anche ' + persi.length +
+            (persi.length === 1 ? ' servizio già scelto' : ' servizi già scelti') + '. Continuare?')) return;
+          persi.forEach(function (id) { delete d.servizi[id]; });
+          cur.splice(i, 1);
+        } else cur.push(nome);
+        d.ambiti = cur;
+        saveDraft(d);
+        render();
+      }
+    });
+    return [box];
+  }
+
+  // ------------------------------------------------------------------ passo Servizi
+  // Nella bozza: d.servizi = { ID: {modalita, importo, tariffa, oreMin, oreMax, oreAuto, opz: {ID_ATTIVITA: quantità}} }.
+  // Importi inseriti a mano (decisione D). Le ore dal catalogo precompilano il T&M finché l'utente non le modifica.
+  // I calcoli qui sono solo di anteprima: alla conferma (passo 7) il server ricontrolla e ricalcola tutto.
+  var EUR = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
+  var NUM = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2, useGrouping: 'always' });
+
+  function numOrNull(v) {
+    if (v === null || v === undefined || String(v).trim() === '') return null;
+    var n = Number(String(v).replace(',', '.'));
+    return isFinite(n) && n >= 0 ? n : NaN;
+  }
+
+  /** Ore stimate dal catalogo: attività "Sempre" + opzionali spuntate (ore × quantità / quantità standard). */
+  function oreServizio(s, cfg) {
+    var min = 0, max = 0, mancanti = 0;
+    s.attivita.forEach(function (a) {
+      var f;
+      if (a.quando === 'Sempre') f = 1;
+      else if (cfg.opz && Object.prototype.hasOwnProperty.call(cfg.opz, a.id)) {
+        var q = numOrNull(cfg.opz[a.id]);
+        f = (q === null || isNaN(q) ? 1 : q) / (a.qta || 1);
+      } else return;
+      if (a.oreMin === null || a.oreMax === null) { mancanti++; return; }
+      min += a.oreMin * f; max += a.oreMax * f;
+    });
+    return { min: Math.round(min * 100) / 100, max: Math.round(max * 100) / 100, mancanti: mancanti };
+  }
+
+  /** Importo del servizio: {min, max} in euro, oppure {errore} / {vuoto}. */
+  function importoServizio(cfg) {
+    if (cfg.modalita === 'Corpo') {
+      var x = numOrNull(cfg.importo);
+      if (x === null) return { vuoto: true };
+      return isNaN(x) ? { errore: 'Importo non valido' } : { min: x, max: x };
+    }
+    var t = numOrNull(cfg.tariffa), a = numOrNull(cfg.oreMin), b = numOrNull(cfg.oreMax);
+    if (isNaN(t) || isNaN(a) || isNaN(b)) return { errore: 'Valori non validi' };
+    if (t === null || a === null || b === null) return { vuoto: true };
+    if (b < a) return { errore: 'Ore massime inferiori alle minime' };
+    return { min: t * a, max: t * b };
+  }
+
+  function fmtRange(min, max) { return min === max ? EUR.format(min) : EUR.format(min) + ' – ' + EUR.format(max); }
+
+  function stepServizi(draft) {
+    if (!draft.pillar || !draft.pillar.nome) return prerequisito('Scegli prima il pillar del preventivo.', 0, 'Vai a Pillar');
+    if (!draft.ambiti || !draft.ambiti.length) return prerequisito('Scegli prima almeno un ambito.', 2, 'Vai ad Ambito');
+    var box = el('div', { class: 'pillar-box', id: 'serviziBox' }, [el('p', { class: 'hint', text: 'Caricamento…' })]);
+    var riep = el('div', { class: 'riepilogo', id: 'riepilogo', 'aria-live': 'polite' });
+    conCatalogo(draft, box, function (data) {
+      var byId = {};
+      data.servizi.forEach(function (s) { byId[s.id] = s; });
+      // servizi della bozza spariti dal catalogo (nuova versione pubblicata): si tolgono e si avvisa
+      var d0 = loadDraft(), tolti = Object.keys(d0.servizi || {}).filter(function (id) { return !byId[id]; });
+      if (tolti.length) { tolti.forEach(function (id) { delete d0.servizi[id]; }); saveDraft(d0); }
+      var amb = d0.ambiti.filter(function (a) { return data.ambiti.some(function (x) { return x.nome === a; }); });
+      var parts = [el('p', { class: 'hint', text: 'Spunta i servizi da includere. Per ciascuno scegli la modalità, le attività opzionali e inserisci l\'importo.' })];
+      if (tolti.length) parts.push(el('p', { class: 'avviso', text: 'Il catalogo è stato aggiornato: ' + tolti.length +
+        (tolti.length === 1 ? ' servizio scelto non è più disponibile ed è stato tolto.' : ' servizi scelti non sono più disponibili e sono stati tolti.') }));
+      amb.forEach(function (a) {
+        parts.push(el('div', { class: 'amb-gruppo' }, [el('h2', { class: 'amb-titolo', text: a })].concat(
+          data.servizi.filter(function (s) { return s.ambito === a; }).map(card))));
+      });
+      parts.push(riep);
+      box.replaceChildren.apply(box, parts);
+      riepilogo();
+
+      function cfgOf(id) { return (loadDraft().servizi || {})[id] || null; }
+      function update(id, fn) {
+        var d = loadDraft();
+        d.servizi = d.servizi || {};
+        fn(d.servizi[id], d);
+        saveDraft(d);
+      }
+      function refresh(id) {
+        var old = box.querySelector('.srv[data-id="' + CSS.escape(id) + '"]');
+        if (old) old.replaceWith(card(byId[id]));
+        riepilogo();
+      }
+      function syncOre(s, c) {
+        if (c.oreAuto === false) return;
+        var o = oreServizio(s, c);
+        c.oreMin = o.min || o.max ? String(o.min) : '';
+        c.oreMax = o.min || o.max ? String(o.max) : '';
+      }
+
+      function card(s) {
+        var c = cfgOf(s.id);
+        var chk = el('input', { type: 'checkbox', id: 'chk-' + s.id, checked: c ? 'checked' : null,
+          on: { change: function () {
+            update(s.id, function (_, d) {
+              if (chk.checked) {
+                var n = { modalita: s.modalita[0], importo: '', tariffa: '', oreMin: '', oreMax: '', oreAuto: true, opz: {} };
+                syncOre(s, n);
+                d.servizi[s.id] = n;
+              } else delete d.servizi[s.id];
+            });
+            refresh(s.id);
+          } } });
+        var meta = [s.dip + (s.dipNome ? ' – ' + s.dipNome : ''), s.head ? 'head ' + s.head : '', s.entita].filter(Boolean).join(' · ');
+        var head = el('label', { class: 'srv-head', for: 'chk-' + s.id }, [chk, el('span', { class: 'srv-tit' }, [
+          el('span', { class: 'srv-nome', text: s.nome }), el('span', { class: 'srv-meta', text: meta }),
+          s.descrizione ? el('span', { class: 'srv-desc', text: s.descrizione }) : el('span', {})
+        ])]);
+        var node = el('div', { class: 'srv' + (c ? ' scelto' : ''), 'data-id': s.id }, [head]);
+        if (c) node.appendChild(corpo(s, c));
+        return node;
+      }
+
+      function corpo(s, c) {
+        var body = el('div', { class: 'srv-body' });
+        // modalità
+        if (s.modalita.length > 1) {
+          body.appendChild(el('div', { class: 'blocco' }, [el('span', { class: 'etichetta', text: 'Modalità' }),
+            el('div', { class: 'modalita', role: 'radiogroup' }, s.modalita.map(function (m) {
+              var rb = el('input', { type: 'radio', name: 'mod-' + s.id, value: m, checked: c.modalita === m ? 'checked' : null,
+                on: { change: function () { update(s.id, function (x) { x.modalita = m; }); refresh(s.id); } } });
+              return el('label', { class: c.modalita === m ? 'on' : '' }, [rb, m === 'Corpo' ? 'A corpo' : 'Time & Material']);
+            }))]));
+        }
+        // attività
+        var sempre = s.attivita.filter(function (a) { return a.quando === 'Sempre'; });
+        var opz = s.attivita.filter(function (a) { return a.quando !== 'Sempre'; });
+        var oreTxt = function (a) { return a.oreMin === null || a.oreMax === null ? 'ore da definire'
+          : (a.oreMin === a.oreMax ? NUM.format(a.oreMin) : NUM.format(a.oreMin) + '–' + NUM.format(a.oreMax)) + ' h'; };
+        var att = el('div', { class: 'blocco' }, [el('span', { class: 'etichetta', text: 'Attività incluse (' + sempre.length + ')' }),
+          el('ul', { class: 'att' }, sempre.map(function (a) {
+            return el('li', {}, [el('span', { class: 'a-txt', text: a.testo }), el('span', { class: 'a-ore', text: oreTxt(a) })]);
+          }))]);
+        body.appendChild(att);
+        if (opz.length) {
+          body.appendChild(el('div', { class: 'blocco' }, [el('span', { class: 'etichetta', text: 'Attività opzionali' }),
+            el('ul', { class: 'att' }, opz.map(function (a) {
+              var on = Object.prototype.hasOwnProperty.call(c.opz || {}, a.id);
+              var cb = el('input', { type: 'checkbox', id: 'opz-' + a.id, checked: on ? 'checked' : null, on: { change: function () {
+                update(s.id, function (x) {
+                  x.opz = x.opz || {};
+                  if (cb.checked) x.opz[a.id] = String(a.qta || 1); else delete x.opz[a.id];
+                  syncOre(s, x);
+                });
+                refresh(s.id);
+              } } });
+              var qta = on ? el('input', { type: 'number', class: 'a-qta', min: '0', step: '1', 'aria-label': 'Quantità ' + a.testo,
+                value: c.opz[a.id], on: { change: function () {
+                  update(s.id, function (x) { x.opz[a.id] = qta.value; syncOre(s, x); });
+                  refresh(s.id);
+                } } }) : null;
+              var cond = [a.quando, a.condizione].filter(Boolean).join(': ');
+              return el('li', {}, [
+                el('label', { class: 'a-txt', for: 'opz-' + a.id }, [cb, el('span', {}, [a.testo, el('span', { class: 'a-cond', text: cond })])]),
+                el('span', { class: 'a-ore' }, [qta ? qta : '', qta && a.unita ? ' ' + a.unita.toLowerCase() + ' · ' : '', oreTxt(a)])
+              ]);
+            }))]));
+        }
+        // importo
+        var budget = el('p', { class: 'budget', 'data-budget': s.id });
+        var field = function (key, label, step, cls) {
+          var inp = el('input', { type: 'number', min: '0', step: step, inputmode: 'decimal', id: key + '-' + s.id, value: c[key] || '',
+            on: { input: function () {
+              update(s.id, function (x) { x[key] = inp.value; if (key === 'oreMin' || key === 'oreMax') x.oreAuto = false; });
+              if (key === 'oreMin' || key === 'oreMax') showOre(false);
+              showBudget();
+              riepilogo();
+            } } });
+          return el('div', { class: 'campo' + (cls ? ' ' + cls : '') }, [el('label', { for: key + '-' + s.id, text: label }), inp]);
+        };
+        var o = oreServizio(s, c);
+        var imp = el('div', { class: 'blocco' }, [el('span', { class: 'etichetta', text: 'Importo' })]);
+        if (c.modalita === 'Corpo') {
+          imp.appendChild(el('div', { class: 'campi' }, [field('importo', 'Importo a corpo (€)', '0.01')]));
+        } else {
+          imp.appendChild(el('div', { class: 'campi' }, [field('tariffa', 'Tariffa (€/h)', '0.01'),
+            field('oreMin', 'Ore min', '0.5', 'corto'), field('oreMax', 'Ore max', '0.5', 'corto')]));
+          var stima = 'Stima dal catalogo: ' + (o.min || o.max ? NUM.format(o.min) + '–' + NUM.format(o.max) + ' h' : 'non disponibile') +
+            (o.mancanti ? ' (' + o.mancanti + ' attività senza ore)' : '');
+          var nota = el('p', { class: 'nota' });
+          var ripristina = el('button', { type: 'button', class: 'link', text: 'Ripristina le ore dal catalogo', on: { click: function () {
+            update(s.id, function (x) { x.oreAuto = true; syncOre(s, x); });
+            refresh(s.id);
+          } } });
+          imp.appendChild(nota);
+          imp.appendChild(el('div', {}, [ripristina]));
+          showOre(c.oreAuto !== false);
+        }
+
+        function showOre(auto) {
+          if (c.modalita === 'Corpo') return;
+          nota.textContent = stima + (auto ? '' : ' · ore modificate a mano');
+          ripristina.hidden = auto;
+        }
+        imp.appendChild(budget);
+        body.appendChild(imp);
+        // incluso / escluso
+        var lista = function (t) { return el('ul', {}, t.split(/;\s*/).filter(Boolean).map(function (x) { return el('li', { text: x }); })); };
+        if (s.incluso || s.escluso) {
+          body.appendChild(el('details', { class: 'dettagli' }, [el('summary', { text: 'Cosa è incluso ed escluso' })]
+            .concat(s.incluso ? [el('strong', { text: 'Incluso' }), lista(s.incluso)] : [])
+            .concat(s.escluso ? [el('strong', { text: 'Escluso' }), lista(s.escluso)] : [])));
+        }
+        showBudget();
+        return body;
+
+        function showBudget() {
+          var r = importoServizio(cfgOf(s.id) || c);
+          budget.className = 'budget' + (r.vuoto ? ' vuoto' : '');
+          budget.textContent = r.errore ? '⚠ ' + r.errore : r.vuoto ? 'Importo da inserire'
+            : (c.modalita === 'Corpo' ? 'Totale servizio: ' : 'Budget stimato: ') + fmtRange(r.min, r.max);
+        }
+      }
+
+      function riepilogo() {
+        var sel = loadDraft().servizi || {};
+        var ids = Object.keys(sel).filter(function (id) { return byId[id]; });
+        var corpo = 0, tmMin = 0, tmMax = 0, daCompletare = 0, ent = {};
+        ids.forEach(function (id) {
+          var r = importoServizio(sel[id]);
+          ent[byId[id].entita] = true;
+          if (r.vuoto || r.errore) { daCompletare++; return; }
+          if (sel[id].modalita === 'Corpo') corpo += r.min; else { tmMin += r.min; tmMax += r.max; }
+        });
+        var voce = function (lab, val) { return el('div', { class: 'r-voce' }, [el('span', { class: 'r-lab', text: lab }), el('span', { class: 'r-val', text: val })]); };
+        var items = [voce('Servizi', String(ids.length)), voce('A corpo', EUR.format(corpo)), voce('T&M stimato', fmtRange(tmMin, tmMax)),
+          voce('Totale', fmtRange(corpo + tmMin, corpo + tmMax))];
+        items[1].classList.add('det');
+        items[2].classList.add('det');
+        var note = [];
+        if (daCompletare) note.push(daCompletare + (daCompletare === 1 ? ' servizio senza importo valido' : ' servizi senza importo valido'));
+        if (Object.keys(ent).length > 1) note.push('Servizi di ' + Object.keys(ent).join(' e ') + ': alla conferma si generano preventivi collegati, uno per entità');
+        note.push('Importi IVA esclusa, anteprima: il calcolo definitivo avviene alla conferma');
+        items.push(el('span', { class: 'r-nota', text: note.join(' · ') }));
+        riep.replaceChildren.apply(riep, items);
+      }
+    });
     return [box];
   }
 
@@ -314,7 +625,7 @@
     return [box, el('div', { class: 'inline-actions' }, [cambia])];
   }
 
-  var STEP_VIEWS = { pillar: stepPillar, cliente: stepCliente };
+  var STEP_VIEWS = { pillar: stepPillar, cliente: stepCliente, ambito: stepAmbito, servizi: stepServizi };
 
   function setStep(i) {
     var d = loadDraft();
@@ -344,7 +655,7 @@
   }
 
   document.getElementById('btnLogout').addEventListener('click', function () {
-    api('auth.logout').then(function () { setToken(null); state.user = null; state.cliente.dettaglio = null; state.pillar.data = null; go('login'); });
+    api('auth.logout').then(function () { setToken(null); state.user = null; state.cliente.dettaglio = null; state.pillar.data = null; state.catalogo.data = null; go('login'); });
   });
   document.getElementById('vWeb').textContent = WEB_VERSION;
 

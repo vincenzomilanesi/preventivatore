@@ -893,3 +893,41 @@ function pillarPubblici_(cat) {
     return { nome: p.PILLAR, descrizione: p.DESCRIZIONE, tipo: p.TIPO, nServizi: p.SERVIZI.length };
   });
 }
+
+/**
+ * Passi Ambito e Servizi: servizi pubblicati di un pillar (origine o PILLAR_AGGIUNTIVI), con attività, dipartimento
+ * e head. Solo i campi che servono al portale: niente FONTE, NOTE, testi originali delle schede.
+ * Ritorna null se il pillar non è tra quelli visibili (pillarPubblici_).
+ */
+function serviziPillar_(cat, pillar) {
+  if (!pillarPubblici_(cat).some(function (p) { return p.nome === pillar; })) return null;
+  var p = cat.pillar.filter(function (x) { return x.PILLAR === pillar; })[0];
+  var dip = {};
+  (cat.dipartimenti || []).forEach(function (d) { dip[d.COD] = d; });
+  var att = {};
+  cat.attivita.forEach(function (a) { (att[a.ID_SERVIZIO] = att[a.ID_SERVIZIO] || []).push(a); });
+  var num = function (v) { return catIsNum_(v) ? v : null; };
+  var txt = function (v) { return v === null || v === undefined ? '' : String(v); };
+  var srv = cat.servizi.filter(function (s) { return p.SERVIZI.indexOf(s.ID_SERVIZIO) >= 0; }).map(function (s) {
+    var d = dip[s.DIP_OWNER] || {};
+    var mod = s.MODALITA_AMMESSE === 'Entrambe' || !s.MODALITA_AMMESSE ? ['Corpo', 'T&M'] : [s.MODALITA_AMMESSE];
+    var list = (att[s.ID_SERVIZIO] || []).slice().sort(function (a, b) { return (num(a.SEQ) || 0) - (num(b.SEQ) || 0); });
+    return {
+      id: s.ID_SERVIZIO, nome: txt(s.SERVIZIO), ambito: txt(s.AMBITO) || 'Altri servizi', descrizione: txt(s.DESCRIZIONE_PREVENTIVO),
+      incluso: txt(s.INCLUSO), escluso: txt(s.ESCLUSO), modalita: mod, entita: txt(s.ENTITA), unita: txt(s.UNITA_PREZZO),
+      dip: txt(s.DIP_OWNER), dipNome: txt(d.NOME), head: txt(d.HEAD), oreMin: s.ORE_MIN_TOT, oreMax: s.ORE_MAX_TOT,
+      attivita: list.map(function (a) {
+        return { id: a.ID_ATTIVITA, testo: txt(a.ATTIVITA), quando: txt(a.QUANDO) || 'Sempre', condizione: txt(a.CONDIZIONE_DRIVER),
+          qta: num(a.QTA_STD), unita: txt(a.UNITA), oreMin: num(a.ORE_MIN), oreMax: num(a.ORE_MAX), ruolo: txt(a.RUOLO) };
+      })
+    };
+  }).sort(function (a, b) { return a.ambito.localeCompare(b.ambito, 'it') || a.nome.localeCompare(b.nome, 'it'); });
+  var amb = {};
+  srv.forEach(function (s) { amb[s.ambito] = (amb[s.ambito] || 0) + 1; });
+  return {
+    versione: cat.versione, pillar: pillar,
+    ambiti: Object.keys(amb).sort(function (a, b) { return a.localeCompare(b, 'it'); })
+      .map(function (k) { return { nome: k, nServizi: amb[k] }; }),
+    servizi: srv
+  };
+}

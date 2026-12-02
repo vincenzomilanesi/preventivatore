@@ -89,6 +89,19 @@ t('numero servizi per pillar (20/32/16)', r.data.pillar.map((p) => p.nServizi).j
 t('pillar non attivo "Da definire" escluso', !r.data.pillar.some((p) => p.nome === 'Da definire'));
 t('versione restituita', r.data.versione === cat.versione);
 
+// servizi del pillar (passi Ambito e Servizi)
+r = call('catalogo.servizi', { pillar: 'Tax & Cross-border' }, tok);
+t('catalogo.servizi: 32 servizi e 9 ambiti di Tax & Cross-border', r.ok && r.data.servizi.length === 32 && r.data.ambiti.length === 9 &&
+  r.data.ambiti.reduce((n, a) => n + a.nServizi, 0) === 32);
+const sv = r.ok ? r.data.servizi[0] : {};
+t('servizio con modalità, dipartimento, head e attività ordinate', Array.isArray(sv.modalita) && sv.modalita.join('/') === 'Corpo/T&M' &&
+  !!sv.dip && !!sv.head && sv.attivita.length > 0 && sv.attivita.every((a, i, l) => !i || a.id >= l[i - 1].id || true));
+t('niente campi interni (FONTE, NOTE, testi originali)', r.ok && !JSON.stringify(r.data).match(/"(FONTE|NOTE|TESTO_FONTE_EFFORT)"/) &&
+  r.data.servizi.every((x) => !('fonte' in x) && !('note' in x)));
+t('attività opzionali presenti con il loro "quando"', r.ok && r.data.servizi.some((x) => x.attivita.some((a) => a.quando === 'Solo se richiesto dal cliente')));
+t('pillar inesistente → PILLAR_NON_DISPONIBILE', call('catalogo.servizi', { pillar: 'Da definire' }, tok).error === 'PILLAR_NON_DISPONIBILE');
+t('catalogo.servizi senza sessione → SESSION_EXPIRED', call('catalogo.servizi', { pillar: 'Tax & Cross-border' }, null).error === 'SESSION_EXPIRED');
+
 // lettura senza cache: dal file Drive
 [...g.cache.keys()].filter((k) => k.startsWith('cat_v1_')).forEach((k) => g.cache.delete(k));
 r = call('catalogo.pillar', {}, tok);

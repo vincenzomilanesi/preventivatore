@@ -160,6 +160,16 @@ function catalogo_() {
 }
 
 // ------------------------------------------------------------------ azioni
+/** Passi Ambito e Servizi: ambiti e servizi del pillar scelto. */
+function actCatalogoServizi_(p) {
+  var pillar = String(p.pillar || '').slice(0, 200);
+  var cat = catalogo_();
+  if (!cat) fail_('CATALOGO_NON_DISPONIBILE');
+  var out = serviziPillar_(cat, pillar);
+  if (!out) fail_('PILLAR_NON_DISPONIBILE');
+  return out;
+}
+
 /** Passo 1: pillar attivi con almeno un servizio pubblicato. versione '' = catalogo mai pubblicato. */
 function actCatalogoPillar_() {
   var cat = catalogo_();

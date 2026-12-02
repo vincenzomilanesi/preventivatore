@@ -175,6 +175,25 @@ loro attività, dipartimenti con head (per firmatario/capofila, decisioni A e H)
 Portale: azione `catalogo.pillar` → schede dei pillar (nome, descrizione, n. servizi, "trasversale"). Bozza:
 `{pillar: {nome, versione}}`; cambiando pillar si azzerano ambito e servizi; pillar sparito dal catalogo → avviso.
 
+## 5quinquies. Passi Ambito e Servizi, identità grafica (02/12/2026, v0.6.0)
+
+Azione `catalogo.servizi {pillar}` → ambiti (con n. servizi) e servizi del pillar dalla versione pubblicata: nome,
+ambito, descrizione, incluso/escluso, modalità ammesse, entità, dipartimento + head (da `_LISTE` › DIPARTIMENTI),
+attività (testo, quando, condizione, quantità standard, unità, ore min/max, ruolo). Esclusi FONTE, NOTE, testi originali.
+
+| # | Scelta (assunzioni da confermare) |
+|---|---|
+| S1 | **Ambito a scelta multipla**: gli ambiti filtrano i servizi; togliere un ambito toglie (con conferma) i servizi scelti in quell'ambito |
+| S2 | Servizi senza ambito → gruppo "Altri servizi" (oggi nessuno tra i pubblicati) |
+| S3 | Modalità proposta: la prima ammessa (Corpo); "Entrambe" = Corpo o T&M |
+| S4 | Attività "Sempre" = incluse (solo lettura); "Solo se richiesto dal cliente" e "Solo in certi casi" = **opzionali** con spunta e quantità (decisione C estesa anche a "in certi casi") |
+| S5 | **Corpo**: importo a mano. **T&M**: tariffa €/h + ore min e max → budget min–max. Le ore sono precompilate dalla somma delle attività incluse + opzionali spuntate (ore × quantità / quantità standard) finché l'utente non le modifica; "Ripristina le ore dal catalogo" le ricalcola |
+| S6 | Riepilogo: n. servizi, totale a corpo, T&M stimato (min–max), totale; avviso se servizi senza importo o entità miste (decisione F) |
+| S7 | Importi IVA esclusa; i totali in pagina sono un'anteprima: il server ricontrollerà e ricalcolerà alla conferma (passo 7) |
+| S8 | Nella bozza solo ID e valori inseriti; nuova versione del catalogo → servizi spariti tolti con avviso |
+
+Identità grafica: `docs/brand.md` (bordeaux `#7d1934`, blu notte `#222838`, Manrope self-hosted, logo SVG, favicon).
+
 ## 6. Prossimi passi (19/11)
 1. Analisi dell'export **Aziende** HubSpot caricato da Vincenzo → struttura del foglio `Clienti` e mappatura colonne.
 2. Dettaglio §5 (campi nuovo cliente, formato CSV import HubSpot).

@@ -17,7 +17,8 @@ function routes_() {
     'app.bootstrap':   { fn: actBootstrap_, auth: true },
     'clienti.search':  { fn: actClientiSearch_, auth: true },
     'clienti.get':     { fn: actClientiGet_, auth: true },
-    'catalogo.pillar': { fn: actCatalogoPillar_, auth: true }
+    'catalogo.pillar': { fn: actCatalogoPillar_, auth: true },
+    'catalogo.servizi': { fn: actCatalogoServizi_, auth: true }
   };
 }
 
