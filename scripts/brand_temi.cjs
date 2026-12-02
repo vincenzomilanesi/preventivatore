@@ -4,7 +4,6 @@
  * "freccia centrale" è la freccia del pillar a due toni con dietro la stessa freccia più chiara.
  *
  * Scrive:
- *   public/assets/brand/logo-testata[-<tema>].svg testata del portale (fondo blu notte): logo orizzontale, testo chiaro
  *   public/assets/brand/logo-<tema>.svg          fondo chiaro (sorgente del PNG del PDF)
  *   public/assets/brand/freccia-<tema>.svg       freccia centrale (schede pillar, titolo del preventivo, elenco)
  *   apps-script/Brand.gs                         + LOGO_TEMA_PNG_B64 e FRECCIA_PNG_B64 (il convertitore PDF di Apps
@@ -29,7 +28,6 @@ const TEMI = ctx.PILLAR_TEMI;
 // colori delle frecce nel logo sorgente: [tono chiaro (metà alta), tono scuro (metà bassa)] per freccia 1..4
 const FRECCE = [['#2765A7', '#00497B'], ['#1D9F4E', '#007B37'], ['#EB3A3A', '#C50000'], ['#FBB040', '#E99908']];
 const GRIGIO_CHIARO = ['#DCDCDE', '#CACACD'];     // frecce spente su fondo chiaro (come nelle presentazioni)
-const GRIGIO_SCURO = ['#4A5063', '#3B4152'];      // frecce spente sulla testata blu notte
 
 /** Sostituisce i fill delle frecce: accesa solo la n-esima. */
 function logoTema(svg, n, grigio) {
@@ -48,9 +46,6 @@ function mix(hex, w) {   // mescola con il bianco (w = quota di bianco)
 
 (async () => {
   const logo = fs.readFileSync(path.join(BRAND, 'logo.svg'), 'utf8');
-  // testata: stesso logo orizzontale con il testo chiaro del logo-chiaro.svg del sito (#E4E3E3)
-  const testata = logo.split('fill="#232838"').join('fill="#E4E3E3"');
-  fs.writeFileSync(path.join(BRAND, 'logo-testata.svg'), testata);
   const browser = await chromium.launch();
   const page = await browser.newPage({ deviceScaleFactor: 1 });
   await page.setContent('<!doctype html><body style="margin:0">' + logo + '</body>');
@@ -81,7 +76,6 @@ function mix(hex, w) {   // mescola con il bianco (w = quota di bianco)
     const n = TEMI[k].freccia, f = frecce[n - 1], [cTop, cBot] = FRECCE[n - 1];
     const lc = logoTema(logo, n, GRIGIO_CHIARO);
     fs.writeFileSync(path.join(BRAND, `logo-${k}.svg`), lc);
-    fs.writeFileSync(path.join(BRAND, `logo-testata-${k}.svg`), logoTema(testata, n, GRIGIO_SCURO));
     // freccia centrale: dietro la stessa freccia più chiara, ridotta all'80% e spostata a sinistra
     const s = 0.8, dx = -0.32 * f.w, cx = f.x + f.w / 2, cy = f.y + f.h / 2;
     const x0 = f.x + dx + (1 - s) * f.w / 2, pad = 0.5;

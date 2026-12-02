@@ -38,9 +38,9 @@ Le 4 frecce del logo sono i 4 pillar, da sinistra:
   Il collegamento è per **nome del pillar** nel catalogo (maiuscole/spazi ignorati); un pillar diverso → tema neutro
   (bordeaux, logo a colori pieni).
 - Portale: tema su `<html data-tema>` solo dentro il preventivo (dal pillar scelto in poi); elenco, cestino e login
-  neutri. Schede del passo Pillar ciascuna nel suo colore con la freccia; logo della testata con la freccia del pillar
-  accesa (`logo-testata-<tema>.svg`, logo orizzontale; sul telefono solo le frecce); linea sotto la testata, sopra il
-  riepilogo e a piè di pagina; freccia accanto al titolo del preventivo e nella colonna Pillar dell'elenco.
+  neutri. Schede del passo Pillar ciascuna nel suo colore con la freccia; **logo della testata sempre quello standard**
+  (`logo-chiaro.svg`, a colori pieni: scelta di Vincenzo); linea sotto la testata, sopra il riepilogo e a piè di
+  pagina; freccia accanto al titolo del preventivo e nella colonna Pillar dell'elenco.
 - PDF: logo con la freccia accesa, freccia piccola accanto a "PREVENTIVO", filetti nel colore del pillar
   (`.t-<tema>` in `DOC_CSS`). PNG generati da `scripts/brand_temi.cjs` in `apps-script/Brand.gs` (il convertitore di
   Apps Script non legge SVG).

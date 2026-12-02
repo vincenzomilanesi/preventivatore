@@ -67,12 +67,10 @@
     var t = temaPillar(nome);
     return t ? el('img', { class: cls, src: 'assets/brand/freccia-' + t + '.svg', alt: '', 'aria-hidden': 'true' }) : null;
   }
-  /** Tema della pagina: colori (attributo data-tema su <html>) e logo della testata con la freccia del pillar accesa. */
+  /** Tema della pagina: colori (attributo data-tema su <html>). Il logo della testata resta quello standard. */
   function applicaTema(nome) {
     var t = temaPillar(nome), root = document.documentElement;
     if (t) root.setAttribute('data-tema', t); else root.removeAttribute('data-tema');
-    var logo = document.querySelector('.brand-logo');
-    if (logo) logo.setAttribute('src', 'assets/brand/logo-testata' + (t ? '-' + t : '') + '.svg');
   }
 
   var state = { view: 'login', email: '', user: null, server: null, step: 0,

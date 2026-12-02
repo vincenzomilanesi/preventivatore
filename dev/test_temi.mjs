@@ -36,7 +36,7 @@ t('temaPillar_: pillar non ufficiale → neutro', ctx.temaPillar_('Legal & Corpo
 const css = rd('public/style.css');
 ids.forEach((k) => {
   t(`style.css: [data-tema="${k}"]`, css.includes(`[data-tema="${k}"]`));
-  t(`asset ${k}: freccia, logo testata, logo chiaro`, ['freccia-', 'logo-testata-', 'logo-'].every((p) => fs.existsSync(path.join(ROOT, `public/assets/brand/${p}${k}.svg`))));
+  t(`asset ${k}: freccia e logo`, ['freccia-', 'logo-'].every((p) => fs.existsSync(path.join(ROOT, `public/assets/brand/${p}${k}.svg`))));
   t(`DOC_CSS: regole .t-${k}`, ctx.DOC_CSS.includes(`.t-${k} .intest td{border-bottom:2px solid ${TEMI[k].linea}}`));
   const png = (b) => Buffer.from(b || '', 'base64').subarray(0, 8).toString('hex') === '89504e470d0a1a0a';
   t(`Brand.gs: PNG logo e freccia ${k}`, png(ctx.LOGO_TEMA_PNG_B64[k]) && png(ctx.FRECCIA_PNG_B64[k]));
