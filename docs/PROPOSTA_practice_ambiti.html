@@ -1,0 +1,216 @@
+<title>Pillar, practice e ambiti</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: proposta per il cliente, sobria, da leggere in riunione
+   IDEA la mappa dell'offerta dello Studio come un organigramma a quattro colonne, nei colori delle frecce del logo
+   PICTURE quattro colonne-pillar con le practice come righe, barra = servizi a catalogo
+   COLOUR bianco, blu notte #222838, i quattro colori pillar, bordeaux solo per i punti da decidere
+   TYPE Manrope per tutto (font del marchio)
+   LAYOUT titolo e conclusione in alto, mappa a 4 colonne a tutta larghezza; 2 colonne a 720px, 1 sul telefono */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#141823);--ink:light-dark(#222838,#e8eaf0);--soft:light-dark(#5b6172,#a4a9b8);--line:light-dark(#e3e5ea,#2b3142);--panel:light-dark(#f6f7f9,#1b2030);
+--lt:light-dark(#00497b,#5d9be0);--lt2:light-dark(#2765a7,#3f7fc4);--lts:light-dark(#edf3f9,#16263a);
+--sa:light-dark(#007b37,#3dbb6b);--sa2:light-dark(#1d9f4e,#1d9f4e);--sas:light-dark(#eaf6ee,#13291c);
+--pw:light-dark(#c50000,#f06464);--pw2:light-dark(#eb3a3a,#eb3a3a);--pws:light-dark(#fdeeee,#331a1c);
+--tl:light-dark(#8a5a00,#fbb040);--tl2:light-dark(#fbb040,#e99908);--tls:light-dark(#fef5e4,#30260f);
+--acc:light-dark(#7d1934,#e0708c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;letter-spacing:-.02em;font-weight:700;margin:0 0 12px;max-width:18ch}
+h2{font-size:26px;line-height:1.15;letter-spacing:-.01em;margin:0 0 6px;font-weight:700}
+h3{font-size:18px;margin:0;font-weight:700;line-height:1.25}
+p{margin:0 0 10px}
+.lead{font-size:18px;max-width:68ch;color:var(--ink)}
+.sub{color:var(--soft);font-size:14px}
+.top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:32px;align-items:end;margin-bottom:28px}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.fg{border-top:2px solid var(--ink);padding-top:6px}
+.fg b{display:block;font-size:30px;line-height:1.1;font-weight:700;white-space:nowrap}
+.fg span{font-size:13px;color:var(--soft)}
+.map{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.col{border-top:6px solid var(--c);background:var(--cs);padding:14px 14px 10px;border-radius:2px}
+.col h3{color:var(--c);display:flex;gap:8px;align-items:center;font-size:19px}
+.col .pd{font-size:13px;color:var(--soft);margin:4px 0 10px}
+.arrow{width:16px;height:16px;flex:none;fill:var(--c)}
+.pr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.pr .nm{font-weight:600;line-height:1.3}
+.pr .ct{font-size:13px;color:var(--soft);white-space:nowrap;text-align:right}
+.pr .bar{grid-column:1/-1;height:6px;background:color-mix(in srgb,var(--c) 14%,transparent);border-radius:3px;overflow:hidden}
+.pr .bar i{display:block;height:100%;background:var(--c)}
+.pr.zero .nm{color:var(--soft);font-weight:500}
+.pr.dash{border-top:1px dashed var(--acc)}
+.pr.dash .nm{color:var(--acc)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:13px;color:var(--soft);margin-top:12px}
+.alt{background:var(--panel)}
+.cmp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:24px;margin-top:18px}
+.pane{background:var(--bg);border:1px solid var(--line);padding:16px;border-radius:4px}
+.pane h3{margin-bottom:4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{border:1px solid var(--line);border-radius:4px;padding:5px 9px;font-size:13px;line-height:1.3}
+.chip small{color:var(--soft)}
+.chip.hot{border-color:var(--acc);border-left:4px solid var(--acc);background:color-mix(in srgb,var(--acc) 8%,transparent)}
+.note{font-size:13px;color:var(--acc);margin-top:10px}
+.mk{border-left:4px solid var(--c);padding:6px 0 6px 12px;margin-top:12px}
+.mk .ph{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--c);font-size:15px}
+.mk .ph em{font-style:normal;font-weight:500;font-size:12px;color:var(--soft)}
+.mk h4{margin:10px 0 6px;font-size:14px;font-weight:700}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.card{border:1px solid var(--line);border-radius:4px;padding:7px 9px;font-size:13px;line-height:1.3;background:var(--bg)}
+.card.on{border-color:var(--c);border-left:4px solid var(--c);background:var(--cs)}
+.card span{display:block;color:var(--soft);font-size:12px;margin-top:2px}
+.more{font-size:13px;color:var(--soft);margin-top:8px}
+.pil{margin-top:8px}
+.ph2{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;border-bottom:3px solid var(--c);padding-bottom:8px;margin-bottom:14px}
+.ph2 h2{color:var(--c);display:flex;align-items:center;gap:10px}
+.ph2 h2 .arrow{width:22px;height:22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.pc{border:1px solid var(--line);border-top:3px solid var(--c);padding:12px 14px;border-radius:2px;background:var(--bg)}
+.pc.tbd{border:1px dashed var(--acc);border-top:3px dashed var(--acc)}
+.pc .meta{font-size:13px;color:var(--soft);margin:2px 0 8px}
+.pc ul{list-style:none;margin:0;padding:0}
+.pc li{border-top:1px solid var(--line)}
+.pc li>div,.pc summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:7px 0;font-size:14px;line-height:1.35}
+.pc summary{cursor:pointer;list-style:none}
+.pc summary::-webkit-details-marker{display:none}
+.pc summary .a::before{content:"▸ ";color:var(--c)}
+.pc details[open] summary .a::before{content:"▾ "}
+.pc li>div{color:var(--soft)}
+.n{font-size:12px;font-weight:700;white-space:nowrap;align-self:start;padding:1px 7px;border-radius:9px;background:var(--cs);color:var(--c)}
+.n.z{background:transparent;color:var(--soft);font-weight:500}
+.sv{margin:0 0 8px 14px;padding:0;font-size:13px;color:var(--soft)}
+.sv div{padding:2px 0}
+.tag{font-size:11px;font-weight:700;padding:0 5px;border-radius:3px;margin-left:4px;white-space:nowrap}
+.tag.q{color:var(--acc);border:1px solid var(--acc)}
+.tag.b{color:var(--soft);border:1px solid var(--line)}
+.tag.c{color:var(--ink);border:1px solid var(--soft)}
+.dec{counter-reset:d;display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;margin-top:14px}
+.dc{border-left:4px solid var(--acc);background:var(--bg);padding:12px 14px;border-radius:2px}
+.dc h3{font-size:16px}
+.dc h3::before{counter-increment:d;content:"D" counter(d) " · ";color:var(--acc)}
+.dc p{font-size:14px;margin:6px 0 0}
+.dc .pro{color:var(--ink)}
+.dc .pro b{color:var(--acc)}
+footer{font-size:13px;color:var(--soft)}
+[data-p=lt]{--c:var(--lt);--c2:var(--lt2);--cs:var(--lts)}
+[data-p=sa]{--c:var(--sa);--c2:var(--sa2);--cs:var(--sas)}
+[data-p=pw]{--c:var(--pw);--c2:var(--pw2);--cs:var(--pws)}
+[data-p=tl]{--c:var(--tl);--c2:var(--tl2);--cs:var(--tls)}
+@media(max-width:1000px){.map{grid-template-columns:repeat(2,minmax(0,1fr))}.top{grid-template-columns:1fr;align-items:start}}
+@media(max-width:760px){.cmp{grid-template-columns:1fr}}
+@media(max-width:600px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.map{grid-template-columns:1fr}.grid,.dec{grid-template-columns:1fr}}
+</style>
+
+<section class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Pillar, practice e ambiti</h1>
+      <p class="lead">Proposta per il configuratore: sotto ogni pillar le <b>practice</b> del documento dello Studio, sotto ogni practice i suoi <b>ambiti</b> (le aree di intervento). I servizi del catalogo si agganciano all'ambito.</p>
+      <p class="sub">Fonte: "Descrizione Pillar e Linee di Servizio", nov 2026, e catalogo servizi pubblicato il 02/12/2026. Bozza da validare con lo Studio.</p>
+    </div>
+    <div class="figs" id="figs"></div>
+  </div>
+  <div class="map" id="map"></div>
+  <div class="legend"><span>Barra = servizi già a catalogo</span><span>Grigio = practice ancora senza servizi</span><span style="color:var(--acc)">Tratteggio = practice da definire</span></div>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+  <h2>Cosa cambia nella scelta degli ambiti</h2>
+  <p class="sub">Esempio: preventivo con pillar principale Legal &amp; Tax e Strategic Advisory come pillar secondario.</p>
+  <div class="cmp">
+    <div class="pane">
+      <h3>Oggi: un'unica lista</h3>
+      <p class="sub">Legal &amp; Tax mostra 18 ambiti in ordine alfabetico, senza dire a quale area appartengono.</p>
+      <div class="chips" id="oggi"></div>
+      <p class="note">"Pareri e quesiti" mette insieme servizi di quattro dipartimenti diversi (International Commercial Law, Tax, Transfer Pricing, Global Mobility).</p>
+    </div>
+    <div class="pane">
+      <h3>Proposta: ambiti raggruppati per practice</h3>
+      <p class="sub">Stesso passo, nessun clic in più: le practice fanno da titolo, gli ambiti senza servizi non compaiono.</p>
+      <div id="mock"></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap" id="detail">
+  <h2>Mappa completa fino agli ambiti</h2>
+  <p class="sub">Apri un ambito per vedere i servizi collocati. <span class="tag q">da confermare</span> = collocazione proposta, da validare · <span class="tag b">in bozza</span> = servizio non ancora pubblicato · <span class="tag c">condiviso</span> = servizio di un altro pillar che compare anche qui.</p>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+  <h2>Da decidere con lo Studio</h2>
+  <div class="dec" id="dec"></div>
+</div></section>
+
+<section class="band"><div class="wrap"><footer>Practice e ambiti come nel documento dello Studio; le collocazioni dei servizi sono una proposta. Il catalogo e il configuratore non sono ancora stati modificati.</footer></div></section>
+
+<script>
+{
+const S={"ICL-RED":"Redazione di contratto / condizioni generali","ICL-REV":"Revisione di contratto ricevuto (markup)","ICL-NEG":"Assistenza alla negoziazione e alla sottoscrizione","ICL-PAR":"Parere legale contrattuale / commerciale","ICL-GCR":"Gestione e cessazione del rapporto commerciale","ICL-RCE":"Recupero crediti stragiudiziale verso debitori esteri","ICL-CTE":"Contenzioso all'estero (coordinamento studio corrispondente)","ICL-PAG":"Gestione pagamenti / incassi internazionali",
+"CL-MNA-V01":"M&A – assistenza al venditore (sell-side)","CL-MNA-V02":"M&A – assistenza all'acquirente (buy-side)","CL-COS-V01":"Costituzione di società all'estero (outbound)","CL-COS-V02":"Costituzione di società in Italia per cliente estero (inbound)","CL-JV":"Joint venture","CL-SOC":"Rapporti tra soci (statuto, patti parasociali, quote)","CL-GOV":"Governance societaria (amministratori, deleghe)","CL-SEG":"Segreteria societaria (verbali di assemblea e CdA)","CL-OST-V01":"Operazione straordinaria – Fusione","CL-OST-V02":"Operazione straordinaria – Scissione","CL-OST-V03":"Operazione straordinaria – Trasformazione","CL-OST-V04":"Operazione straordinaria – Liquidazione",
+"TAX-APP":"Assistenza fiscale e doganale per appalti all'estero","TAX-IVA":"Formalità di liquidazione IVA estera","TAX-CIS":"Formalità di liquidazione CIS (UK)","TAX-XBV":"Verifica del trattamento IVA di operazioni cross-border","TAX-DOG":"Assistenza in ambito doganale",
+"TP-PRE":"Preliminary TP assessment","TP-LF-V01":"Predisposizione del Local File","TP-LF-V02":"Predisposizione del Master File","TP-BMK":"Analisi di benchmark","TP-BRF":"Roll-forward dell'analisi di benchmark","TP-AGG":"Aggiornamento annuale della documentazione TP","TP-YEA":"Aggiustamenti di fine esercizio","TP-POL":"Modelli operativi, policy TP e riorganizzazioni","TP-CTR":"Contratti infragruppo","TP-CTC":"Contratti commerciali infragruppo","TP-CTS":"Contratti per servizi infragruppo","TP-CTX":"Contrattualistica infragruppo complessa","TP-FIN":"Transazioni finanziarie infragruppo","TP-SRV":"Servizi infragruppo e cost allocation","TP-ROY":"Royalty e beni immateriali","TP-VER":"Assistenza in verifica fiscale o contenzioso TP","TP-PAR":"Parere TP su quesiti specifici","TP-FIP":"Parere di fiscalità internazionale","TP-FNP":"Parere di fiscalità nazionale su operazioni straordinarie","TP-FSO":"Formalità fiscali delle stabili organizzazioni estere",
+"GM-ASS":"Assegnazione di personale (distacco / trasferta)","GM-AES":"Assunzione di lavoratore italiano in Paese estero","GM-AIT":"Assunzione di lavoratore straniero in Italia","GM-VIT":"Visto / permesso di ingresso in Italia","GM-VES":"Visto di ingresso per Paese estero","GM-CIT":"Cittadinanza italiana","GM-CAE":"Compliance fiscale e previdenziale per appalti all'estero","GM-PAR":"Parere lavoristico, previdenziale o fiscale",
+"RE-CMP":"Assistenza legale nella compravendita immobiliare","RE-SUC":"Formalità successorie immobiliari","RE-LOC":"Locazione di immobile","RE-DIC":"Adempimenti dichiarativi IRPEF / IMU","RE-PRJ":"Operazioni immobiliari straordinarie (sviluppo, club deal, veicolo)",
+"CF-SEL":"Sell-side: cessione di partecipazioni e aziende","CF-BUY":"Buy-side: acquisizione di partecipazioni e aziende","CF-ASS":"Compravendita di rami d'azienda e asset","CF-MKP":"Marketing package","CF-INV":"Investor list e target list","CF-FUS":"Perfezionamento di fusioni, scissioni e conferimenti","CF-ECR":"Ricerca investitori finanziari","CF-IND":"Ricerca di partner industriali","CF-PDE":"Private debt / direct lending","CF-BNK":"Finanziamenti bancari e rifinanziamento","CF-VAL":"Valutazione d'azienda","CF-PER":"Perizie di stima / pareri di congruità","CF-STR":"Strategia d'impresa","CF-BP":"Piano industriale / business plan","CF-RPT":"Reporting gestionale per il controllo di gestione","CF-RIO":"Riorganizzazione societaria e di gruppo","CF-BIL":"Analisi di bilancio per indici e flussi","CF-GEN":"Passaggio generazionale e family governance","CF-FDD":"Financial due diligence e vendor assistance","CF-PMI":"Integrazione post-acquisizione","CF-FOR":"Coaching / formazione"};
+const BOZ=new Set(["TAX-APP","TAX-IVA","TAX-CIS","TAX-XBV","TAX-DOG","RE-PRJ","CF-STR","CF-RPT","CF-RIO","CF-GEN","CF-PMI"]);
+const Q=new Set(["ICL-PAR","ICL-CTE","TAX-APP","TAX-CIS","TAX-DOG","GM-AIT","GM-CIT","GM-CAE","GM-PAR","RE-SUC","RE-DIC","RE-PRJ","CF-ASS","CF-INV","CF-IND","CF-ECR","CF-VAL","CF-PER","CF-FDD","CF-FUS","CF-PDE","CF-BNK","CF-RIO","CF-GEN","CF-FOR"]);
+const P=[
+{k:"lt",n:"Legal & Tax",ent:"SLB",pr:[
+ {n:"International Commercial Law",d:"oggi dip. ICL",a:[["Contrattualistica di impresa",["ICL-RED","ICL-REV","ICL-NEG","ICL-PAR"]],["Garanzie e responsabilità sul prodotto",[]],["Normativa di settore e compliance contrattuale",[]],["Pagamenti internazionali e Trade Finance",["ICL-PAG"]],["Crisi contrattuali, cessazione dei rapporti e recupero crediti",["ICL-GCR","ICL-RCE"]]]},
+ {n:"Corporate Law",d:"oggi dip. CL",a:[["Veicoli societari, assetti parasociali e joint venture",["CL-COS-V01","CL-COS-V02","CL-JV","CL-SOC"]],["Segreteria societaria e governance operativa",["CL-GOV","CL-SEG"]],["Operazioni societarie e sul capitale",["CL-MNA-V01","CL-MNA-V02","CL-OST-V01","CL-OST-V02","CL-OST-V03","CL-OST-V04"]]]},
+ {n:"Corporate Compliance",d:"oggi parte del dip. CNT (assegnato a Tech & Law)",a:[["Modelli organizzativi 231 e sistemi di controllo interno",[]],["Rischio fiscale e Tax Control Framework",[]],["Customs & Export Compliance",[]],["Whistleblowing e indagini interne",[]]]},
+ {n:"Labour Law",d:"oggi dip. LAB",a:[["Rapporti di lavoro e compliance giuslavoristica",[]],["Executive, remunerazione e incentivazione",[]],["Riorganizzazioni aziendali e operazioni straordinarie",[]],["Procedimenti disciplinari, cessazioni e vertenze",[]],["Contenzioso del lavoro",[]],["Supporto legale ai Consulenti del Lavoro",[]]]},
+ {n:"Tax",d:"oggi dip. TAX (IVA) + dip. TP (Transfer Pricing e fiscalità internazionale)",a:[["Fiscalità internazionale e investimenti cross-border",["TP-FIP","TP-FSO","TAX-APP","TAX-CIS"]],["Transfer Pricing e rapporti infragruppo",["TP-PRE","TP-LF-V01","TP-LF-V02","TP-BMK","TP-BRF","TP-AGG","TP-YEA","TP-POL","TP-CTR","TP-CTC","TP-CTS","TP-CTX","TP-FIN","TP-SRV","TP-ROY","TP-PAR"]],["IVA nelle operazioni domestiche, intra-UE ed extra-UE",["TAX-IVA","TAX-XBV"]],["Fiscalità delle operazioni straordinarie e delle riorganizzazioni",["TP-FNP"]],["Relocation e regimi fiscali agevolati per residenti esteri",[]],["Verifiche fiscali e contenzioso tributario",["TP-VER"]]]},
+ {n:"Global Mobility",d:"oggi dip. GM",a:[["Strutturazione delle assegnazioni internazionali",["GM-ASS","GM-AES","GM-AIT"]],["Immigrazione e diritto al lavoro",["GM-VIT","GM-VES","GM-CIT"]],["Fiscalità e previdenza",["GM-CAE","GM-PAR"]],["Remunerazione, netto dipendente e costo azienda",[]],["Adempimenti nel Paese di destinazione",[]]]},
+ {n:"Customs Law",d:"oggi dentro il dip. TAX",a:[["Pianificazione doganale: classificazione, origine, valore, regimi, etichettatura",["TAX-DOG"]],["Decisioni vincolanti, autorizzazioni e semplificazioni",[]],["Export Control, Dual Use e sanzioni internazionali",[]],["Trasporto internazionale di merci",[]],["Verifiche doganali e contenzioso",[]]]},
+ {n:"Real Estate – Legal & Tax",d:"oggi parte del dip. RE",a:[["Due diligence, acquisizione e dismissione di asset immobiliari",["RE-CMP"]],["Strutturazione legale e fiscale degli investimenti immobiliari",[]],["Sviluppo, gestione e messa a reddito degli immobili",["RE-LOC","RE-DIC"]],["Patrimonio immobiliare dell'impresa e riorganizzazioni",[]]]},
+ {n:"Succession & Estate Planning",d:"oggi parte del dip. RE",a:[["Succession Planning & Estate Transfer",["RE-SUC"]]]},
+ {n:"International Litigation and Arbitration",d:"oggi dip. LIT",a:[["Controversie commerciali e industriali",[]],["Controversie societarie e joint venture",[]],["Contenzioso cross-border e arbitrato internazionale",["ICL-CTE"]],["Riconoscimento ed esecuzione di provvedimenti",[]]]}]},
+{k:"sa",n:"Strategic Advisory",ent:"BPCF Srl",pr:[
+ {n:"M&A",d:"oggi parte del dip. CF",a:[["Sell-Side Advisory",["CF-SEL","CF-MKP"]],["Buy-Side Advisory",["CF-BUY","CF-PMI"]],["Valutazioni, due diligence e ricerca controparti",["CF-VAL","CF-PER","CF-FDD","CF-INV","CF-IND","CF-ECR","CF-ASS","CF-FUS"],1]]},
+ {n:"Special Situations",d:"oggi dip. SSI",a:[["Diagnosis & Business Stabilization",[]],["Turnaround & Restructuring Plan",[]],["Financial & Operational Restructuring",["CF-PDE","CF-BNK","CF-RIO"]],["Stakeholder Management & Plan Execution",[]],["Value Recovery & Strategic Options",[]]]},
+ {n:"Organization & People",d:"oggi dip. OPE",a:[["Organizational Assessment & Design",[]],["Leadership & Management Development",["CF-GEN","CF-FOR"]],["Talent Management & Key Personnel",[]],["Performance, Compensation & Incentive Systems",[]],["Change Management & Workforce Reskilling",[]],["Advisory Board & Strategic Decision Support",[]]]},
+ {n:"Real Estate Investment & Development",d:"oggi parte del dip. RE",a:[["Investment Strategy & Opportunity Sourcing",[]],["Business Planning, Valutazione & Investment Structuring",[]],["Acquisition & Transaction Execution",[]],["Development, Repositioning & Value Creation",["RE-PRJ"]],["Income Strategy & Exit Planning",[]]]},
+ {n:"Controllo di gestione e performance management",d:"citato nella descrizione del pillar, manca come practice · oggi dip. CF",tbd:1,a:[["Strategia e piano industriale",["CF-STR","CF-BP"],1],["Reporting e analisi di bilancio",["CF-RPT","CF-BIL"],1]]}]},
+{k:"pw",n:"Private Wealth",ent:"",pr:[
+ {n:"Private Wealth & Estate Planning",d:"nessun dipartimento oggi",a:[["Integrated Wealth Advisory & Wealth Mapping",[]],["Wealth Structuring & Asset Protection",[]],["Private Wealth Tax Planning",["*RE-SUC","*RE-DIC"]]]},
+ {n:"Wealth Transition & Capital Deployment",d:"nessun dipartimento oggi",a:[["Liquidity Events & Wealth Transition",[]],["Capital Allocation & Financial Wealth Advisory",[]]]}]},
+{k:"tl",n:"Tech & Law",ent:"",pr:[
+ {n:"AI & Digital Governance",d:"oggi parte del dip. CNT",a:[["AI Governance & Adoption",[]],["AI Act & Conformità Normativa",[]]]},
+ {n:"Data Governance & Cybersecurity",d:"oggi parte del dip. CNT",a:[["Data Governance & Privacy",[]],["Cybersecurity & Digital Resilience",[]]]},
+ {n:"Digital Business & Technology Contracts",d:"oggi parte del dip. CNT",a:[["Digital Business, E-Commerce & Platforms",[]],["Technology Contracts, Software & IP Digitale",[]]]}]}];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const AR='<svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h7l5 6-5 6H2l5-6z"/></svg>';
+const own=c=>!c.startsWith("*");
+const nS=pr=>pr.a.reduce((t,a)=>t+a[1].filter(own).length,0);
+const nA=pr=>pr.a.length;
+const all=P.flatMap(p=>p.pr);
+const max=Math.max(...all.map(nS));
+const tot={pil:P.length,pr:all.filter(x=>!x.tbd).length,am:all.filter(x=>!x.tbd).reduce((t,x)=>t+nA(x),0),sv:all.reduce((t,x)=>t+nS(x),0)};
+document.getElementById("figs").innerHTML=[[tot.pil,"pillar"],[tot.pr,"practice"],[tot.am,"ambiti"],[tot.sv,"servizi"]].map(([v,l])=>`<div class="fg"><b>${v}</b><span>${l}</span></div>`).join("");
+document.getElementById("map").innerHTML=P.map(p=>`<div class="col" data-p="${p.k}"><h3>${AR}${esc(p.n)}</h3><div class="pd">${p.pr.filter(x=>!x.tbd).length} practice${p.ent?" · "+esc(p.ent):""}</div>${p.pr.map(x=>{const s=nS(x);return `<div class="pr${s?"":" zero"}${x.tbd?" dash":""}"><span class="nm">${esc(x.n)}</span><span class="ct">${nA(x)} amb. · ${s} serv.</span><span class="bar"><i style="width:${(s/max*100).toFixed(1)}%"></i></span></div>`}).join("")}</div>`).join("");
+const OGGI=[["Assistenza continuativa",1],["Contenzioso estero",1],["Contrattualistica commerciale",3],["Costituzione e strutturazione societaria",3],["Fiscalità internazionale – adempimenti",1],["Gestione rapporto e recupero crediti",2],["Global Mobility – assegnazioni e assunzioni",3],["Global Mobility – compliance ricorrente",1],["Global Mobility – immigrazione e cittadinanza",3],["M&A Legal",2],["Operazioni straordinarie",4],["Pareri e quesiti",5,1],["Rapporti tra soci e governance",2],["Real Estate – successioni e patrimonio",3],["Real Estate – transazioni",1],["Segreteria societaria",1],["Transfer Pricing – advisory e contenzioso",9],["Transfer Pricing – documentazione",7]];
+document.getElementById("oggi").innerHTML=OGGI.map(([n,c,h])=>`<span class="chip${h?" hot":""}">${esc(n)} <small>${c}</small></span>`).join("");
+const pick=(pk,pn)=>P.find(p=>p.k===pk).pr.find(x=>x.n===pn);
+const block=(pk,label,role,names,on,rest)=>{const p=P.find(x=>x.k===pk);return `<div class="mk" data-p="${pk}"><div class="ph">${AR}${esc(label)} <em>${role}</em></div>${names.map(pn=>{const x=pick(pk,pn);return `<h4>${esc(x.n)}</h4><div class="cards">${x.a.filter(a=>a[1].length).map(a=>`<div class="card${on.includes(a[0])?" on":""}">${esc(a[0])}<span>${a[1].length} serviz${a[1].length===1?"io":"i"}</span></div>`).join("")}</div>`}).join("")}<div class="more">${esc(rest)}</div></div>`};
+document.getElementById("mock").innerHTML=block("lt","Legal & Tax","pillar principale",["Corporate Law","Tax"],["Operazioni societarie e sul capitale","Fiscalità delle operazioni straordinarie e delle riorganizzazioni"],"… e le altre practice di Legal & Tax con servizi a catalogo")+block("sa","Strategic Advisory","pillar secondario",["M&A"],["Valutazioni, due diligence e ricerca controparti"],"… e le altre practice di Strategic Advisory");
+const tag=c=>{const sh=!own(c),id=sh?c.slice(1):c;return `<div>${esc(S[id]||id)}${sh?'<span class="tag c">condiviso da Legal &amp; Tax</span>':""}${Q.has(id)&&!sh?'<span class="tag q">da confermare</span>':""}${BOZ.has(id)?'<span class="tag b">in bozza</span>':""}</div>`};
+const det=document.getElementById("detail");
+det.insertAdjacentHTML("beforeend",P.map(p=>`<div class="pil" data-p="${p.k}" style="margin-top:28px"><div class="ph2"><h2>${AR}${esc(p.n)}</h2><span class="sub">${p.pr.filter(x=>!x.tbd).length} practice · ${p.pr.filter(x=>!x.tbd).reduce((t,x)=>t+nA(x),0)} ambiti${p.ent?" · entità "+esc(p.ent):""}</span></div><div class="grid">${p.pr.map(x=>`<div class="pc${x.tbd?" tbd":""}"><h3>${esc(x.n)}</h3><div class="meta">${esc(x.d)}</div><ul>${x.a.map(a=>{const c=a[1].length,ex=a[2]?'<span class="tag q">ambito proposto, non nel documento</span>':"";return c?`<li><details><summary><span class="a">${esc(a[0])}${ex}</span><span class="n">${c}</span></summary><div class="sv">${a[1].map(tag).join("")}</div></details></li>`:`<li><div><span>${esc(a[0])}</span><span class="n z">0</span></div></li>`}).join("")}</ul></div>`).join("")}</div></div>`).join(""));
+const D=[
+["Il raggruppamento sotto il pillar è la practice","Le 19 practice del documento, non i 12 dipartimenti di oggi. Il dipartimento resta come riferimento interno (Head, entità, permessi).","<b>Proposta:</b> sì, practice."],
+["Transfer Pricing dentro la practice Tax","Nel documento Transfer Pricing e fiscalità internazionale sono due ambiti della practice Tax, insieme a IVA e contenzioso; oggi TP è un dipartimento a sé.","<b>Proposta:</b> come il documento. Se lo Studio vuole TP come practice autonoma, si aggiunge."],
+["Corporate Compliance in Legal & Tax","Oggi il dipartimento Compliance e Nuove Tecnologie è assegnato a Tech & Law; il documento divide: compliance in Legal & Tax, temi digitali in Tech & Law.","<b>Proposta:</b> come il documento, due practice distinte."],
+["Controllo di gestione e performance management","Strategia, business plan, reporting e analisi di bilancio (4 servizi) non hanno una practice nel documento.","<b>Proposta:</b> nuova practice in Strategic Advisory, oppure ambiti dentro M&A o Special Situations."],
+["Ambiti non presenti nel documento","Servizi molto venduti come valutazioni, due diligence e ricerca investitori non hanno un ambito proprio in M&A; i pareri oggi sono un ambito trasversale.","<b>Proposta:</b> un ambito in più in M&A; i pareri dentro l'ambito della materia, non più trasversali."],
+["Real Estate su tre practice","Legal & Tax (compravendita, locazione), Succession & Estate Planning (successioni), Real Estate Investment & Development in Strategic Advisory (operazioni di sviluppo).","<b>Proposta:</b> come il documento; le operazioni di sviluppo passano a Strategic Advisory."],
+["Private Wealth","Due practice senza dipartimento e senza servizi propri. Oggi mostra 3 servizi immobiliari di Legal & Tax, tra cui la locazione, che c'entra poco.","<b>Proposta:</b> restano condivisi solo successioni e adempimenti dichiarativi; indicare chi segue le due practice."],
+["Collocazioni da confermare","25 servizi hanno una collocazione proposta da verificare con gli Head (segnati nella mappa).","<b>Proposta:</b> ogni Head conferma la propria practice."]];
+document.getElementById("dec").innerHTML=D.map(([t,p,r])=>`<div class="dc"><h3>${esc(t)}</h3><p>${esc(p)}</p><p class="pro">${r}</p></div>`).join("");
+}
+</script>

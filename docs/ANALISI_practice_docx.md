@@ -14,7 +14,7 @@ Effetti concreti oggi:
 
 | # | Effetto | Dove |
 |---|---|---|
-| E1 | Nel passo Ambito di Legal & Tax compaiono ~17 ambiti di 6 dipartimenti in un'unica lista alfabetica | `serviziPillar_` (`Logic.gs`), `stepAmbito` (`app.js`) |
+| E1 | Nel passo Ambito di Legal & Tax compaiono 18 ambiti (52 servizi) di 5 dipartimenti in un'unica lista alfabetica | `serviziPillar_` (`Logic.gs`), `stepAmbito` (`app.js`) |
 | E2 | L'ambito è identificato **solo dal nome**: "Pareri e quesiti" raccoglie insieme ICL-PAR, TAX-XBV, TP-PAR, TP-FIP, TP-FNP, GM-PAR | idem; `draft.ambiti` = nomi |
 | E3 | Gli ambiti del catalogo non sono le "Aree di intervento" del documento (nomi e tagli diversi) | `SERVIZI.AMBITO` |
 | E4 | Practice e dipartimenti TO-BE (05/08) **non coincidono 1:1** (tabella §2) | `_LISTE › DIPARTIMENTI` |
@@ -44,7 +44,7 @@ Effetti concreti oggi:
 | Tech & Law | Data Governance & Cybersecurity | 2 | CNT (parte) | 0 | |
 | Tech & Law | Digital Business & Technology Contracts | 2 | CNT (parte) | 0 | sovrapposizione con ICL "contratti software/SaaS" |
 
-Totale documento: 4 pillar, **19 practice**, 72 aree. Catalogo: 12 dipartimenti, 28 ambiti (17 visibili in Legal & Tax).
+Totale documento: 4 pillar, **19 practice**, 72 aree. Catalogo: 12 dipartimenti, 28 ambiti (18 visibili in Legal & Tax).
 
 ## 3. Collocazione proposta dei servizi (Practice › Area di intervento)
 
