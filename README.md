@@ -12,7 +12,7 @@ Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HAN
 | 1 – DB unico Servizi/Attività | **fatto** (Google Sheet `DB_Catalogo`) |
 | Infrastruttura + login OTP | **online** su https://preventivi-bacciardi.pages.dev – collaudo login e mail **chiuso** |
 | Passo Cliente (import eLibra/HubSpot, ricerca, dettaglio) | **fatto** – backend v0.4.1 |
-| Passo Pillar (lettura catalogo + "Verifica e pubblica catalogo") | **prossimo** |
+| Passo Pillar (validatore Apps Script, "Verifica e pubblica catalogo", passo 1 nel portale) | **fatto** – v0.5.0, da mettere in opera (handoff §0bis) |
 | 2 – Identità grafica dal sito | da fare |
 | Altri passi (servizi, importi, note, export, numerazione) | dopo, uno alla volta |
 
@@ -21,7 +21,7 @@ Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HAN
 ```
 public/           portale statico (HTML + JS vanilla, zero build) – pubblicato da Cloudflare Pages
 functions/api/    gas.js: Pages Function proxy verso Apps Script
-apps-script/      backend Apps Script (Config, Logic pura, Code=router, Auth=OTP, Setup=menu) + manifest
+apps-script/      backend Apps Script (Config, Logic pura, Code=router, Auth=OTP, Setup=menu, Import, Clienti, Catalogo) + manifest
 dev/              simulatore servizi Google, server locale, test backend ed e2e (non pubblicato)
 input/            fonti (NON modificare, escluse da git): schede compilate, da finalizzare, riferimento v4
 db/DB_Catalogo.xlsx   DB unico: SERVIZI, ATTIVITA, PILLAR, _LISTE (nascosto) – diventa il Google Sheet "DB_Catalogo"
