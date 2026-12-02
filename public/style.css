@@ -203,3 +203,9 @@ details.dettagli ul { margin: 6px 0 0; padding-left: 18px; }
   .riepilogo .det { display: none; }          /* su telefono: solo n. servizi e totale */
   .riepilogo .r-nota { font-size: 12px; }
 }
+
+/* ---------------------------------------------------------------- menu in testata */
+.menu { display: flex; gap: 18px; margin-left: auto; margin-right: 24px; }
+.menu .link { color: var(--c-dark-text); text-decoration: none; font-weight: 600; opacity: .8; padding: 4px 0; border-bottom: 2px solid transparent; border-radius: 0; }
+.menu .link:hover, .menu .link.on { opacity: 1; border-bottom-color: #fff; }
+@media (max-width: 600px) { .menu { gap: 12px; margin-right: 8px; } .menu .link { font-size: 13px; } }

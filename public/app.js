@@ -93,6 +93,26 @@
 
   function go(view) { state.view = view; render(); }
 
+  /** Apre un preventivo del registro nella pagina unica (implementazione completa con la pagina unica). */
+  function apriPreventivo(id) {
+    return api('preventivo.apri', { id: id }).then(function (r) {
+      if (!r.ok) return r;
+      var c = r.data.contenuto || {};
+      var d = { id: r.data.id, versione: r.data.versione, meta: metaDa(r.data), step: 4 };
+      ['pillar', 'ambiti', 'cliente', 'referente', 'oggetto', 'oggettoInterno', 'servizi', 'scontoTotale', 'note', 'pagamento']
+        .forEach(function (k) { if (c[k] !== undefined) d[k] = c[k]; });
+      saveDraft(d, true);
+      state.catalogo.data = null;
+      go('home');
+      return r;
+    });
+  }
+
+  function metaDa(v) {
+    return { numero: v.numero, rev: v.rev, stato: v.stato, modificabile: v.modificabile, bloccatoDa: v.bloccatoDa,
+      daRiemettere: v.daRiemettere, emessoIl: v.emessoIl, autore: v.autore, documenti: v.documenti };
+  }
+
   // ------------------------------------------------------------------ viste
   function viewLogin() {
     var msg = el('p', { class: 'msg', role: 'alert' });
@@ -861,6 +881,15 @@
     var box = document.getElementById('userBox');
     box.hidden = !state.user;
     document.getElementById('userName').textContent = state.user ? (state.user.nome + ' ' + state.user.cognome).trim() : '';
+    var menu = document.getElementById('menuBox');
+    menu.hidden = !state.user;
+    document.getElementById('navCestino').hidden = !(state.user && state.user.profilo === 'admin');
+    menu.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-view') === state.view); });
+    if (state.user && (state.view === 'lista' || state.view === 'cestino') && window.PRV_LISTA) {
+      app.replaceChildren();
+      window.PRV_LISTA.render(app, { cestino: state.view === 'cestino', user: state.user });
+      return;
+    }
     app.replaceChildren(state.view === 'otp' ? viewOtp() : state.view === 'home' && state.user ? viewHome() : viewLogin());
     var f = app.querySelector('input');
     if (f) f.focus();
@@ -876,6 +905,17 @@
       go('home');
     });
   }
+
+  document.getElementById('menuBox').addEventListener('click', function (e) {
+    var v = e.target && e.target.getAttribute && e.target.getAttribute('data-view');
+    if (v && state.user) go(v);
+  });
+
+  /** Interfaccia per lista.js (tabella Preventivi): apertura di un preventivo nella pagina unica. */
+  window.PRV = {
+    apri: function (id) { return apriPreventivo(id); },
+    vaiA: function (view) { go(view); }
+  };
 
   document.getElementById('btnLogout').addEventListener('click', function () {
     api('auth.logout').then(function () { setToken(null); state.user = null; state.cliente.dettaglio = null; state.pillar.data = null; state.catalogo.data = null; state.documenti = null; go('login'); });

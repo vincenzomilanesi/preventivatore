@@ -10,6 +10,7 @@
   <link rel="apple-touch-icon" href="assets/brand/favicon-180x180.png">
   <link rel="preload" href="assets/fonts/manrope-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="lista.css">
 </head>
 <body>
   <header class="top">
@@ -17,6 +18,11 @@
       <img class="brand-logo" src="assets/brand/logo-chiaro.svg" alt="Bacciardi Partners" width="181" height="39">
       <span class="brand-sub">Preventivatore</span>
     </div>
+    <nav class="menu" id="menuBox" hidden aria-label="Sezioni">
+      <button type="button" class="link" id="navNuovo" data-view="home">Preventivo</button>
+      <button type="button" class="link" id="navLista" data-view="lista">Preventivi</button>
+      <button type="button" class="link" id="navCestino" data-view="cestino" hidden>Cestino</button>
+    </nav>
     <div class="user" id="userBox" hidden>
       <span id="userName"></span>
       <button type="button" class="link" id="btnLogout">Esci</button>
@@ -30,5 +36,6 @@
   </footer>
 
   <script src="app.js"></script>
+  <script src="lista.js"></script>
 </body>
 </html>
