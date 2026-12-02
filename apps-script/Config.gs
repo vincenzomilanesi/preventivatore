@@ -187,7 +187,8 @@ var DB_CATALOGO_SHEETS = ['SERVIZI', 'ATTIVITA', 'PILLAR', '_LISTE'];
  * testo = colore per testi e numeri su fondo bianco (contrasto AA: per il giallo un ocra scuro).
  * Il collegamento è per NOME del pillar nel catalogo (maiuscole e spazi ignorati): un pillar non in tabella usa il tema
  * neutro (logo a colori pieni, accento bordeaux). Stessa tabella in public/app.js (PILLAR_TEMI): dev/test_temi.mjs
- * controlla che coincidano. Loghi e frecce per il PDF: apps-script/Brand.gs, generato da scripts/brand_temi.cjs.
+ * controlla che coincidano. Frecce per il PDF: apps-script/Brand.gs, generato da scripts/brand_temi.cjs; nel PDF il
+ * logo resta quello standard.
  */
 var PILLAR_TEMI = {
   'legal-tax': { nome: 'Legal & Tax', freccia: 1, chiaro: '#2765A7', scuro: '#00497B', linea: '#2765A7', testo: '#00497B' },

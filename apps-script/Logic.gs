@@ -1220,9 +1220,8 @@ function htmlPreventivo_(p, opt) {
   var etichetta = opt.numero ? 'nr. ' + numeroRev_(opt.numero, opt.rev) + ' del ' + fmtDataBreve_(opt.data || p.oggi) : 'BOZZA del ' + fmtDataBreve_(p.oggi);
   h.push('<!doctype html><html lang="it"><head><meta charset="utf-8"><title>' + esc(opt.numero ? 'Preventivo ' + numeroRev_(opt.numero, opt.rev) : 'Bozza di preventivo') +
     '</title><style>' + DOC_CSS + '</style></head><body' + (tema ? ' class="t-' + tema + '"' : '') + '><div class="foglio">');
-  // intestazione: logo (con la freccia del pillar accesa) | emittente + numero (con la freccia del pillar)
-  h.push('<table class="intest"><tr><td class="logo"><img src="data:image/png;base64,' + (tema ? LOGO_TEMA_PNG_B64[tema] : LOGO_PNG_B64) +
-    '" alt="Bacciardi Partners"></td>' +
+  // intestazione: logo standard | emittente + numero (con la freccia del pillar)
+  h.push('<table class="intest"><tr><td class="logo"><img src="data:image/png;base64,' + LOGO_PNG_B64 + '" alt="Bacciardi Partners"></td>' +
     '<td class="ent"><b>' + esc(e.RAGIONE_SOCIALE || e.ENTITA || '') + '</b><br>' +
     nz([esc(e.SEDE_LEGALE), esc(nz([e.PIVA ? 'P.IVA ' + e.PIVA : '', e.CF && e.CF !== e.PIVA ? 'C.F. ' + e.CF : '']).join(' – ')),
       esc(nz([e.PEC ? 'PEC ' + e.PEC : '', e.TELEFONO ? 'Tel. ' + e.TELEFONO : '']).join(' – '))]).join('<br>') +

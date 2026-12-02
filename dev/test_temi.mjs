@@ -36,10 +36,10 @@ t('temaPillar_: pillar non ufficiale → neutro', ctx.temaPillar_('Legal & Corpo
 const css = rd('public/style.css');
 ids.forEach((k) => {
   t(`style.css: [data-tema="${k}"]`, css.includes(`[data-tema="${k}"]`));
-  t(`asset ${k}: freccia e logo`, ['freccia-', 'logo-'].every((p) => fs.existsSync(path.join(ROOT, `public/assets/brand/${p}${k}.svg`))));
+  t(`asset ${k}: freccia e logo della testata`, ['freccia-', 'logo-testata-'].every((p) => fs.existsSync(path.join(ROOT, `public/assets/brand/${p}${k}.svg`))));
   t(`DOC_CSS: regole .t-${k}`, ctx.DOC_CSS.includes(`.t-${k} .intest td{border-bottom:2px solid ${TEMI[k].linea}}`));
   const png = (b) => Buffer.from(b || '', 'base64').subarray(0, 8).toString('hex') === '89504e470d0a1a0a';
-  t(`Brand.gs: PNG logo e freccia ${k}`, png(ctx.LOGO_TEMA_PNG_B64[k]) && png(ctx.FRECCIA_PNG_B64[k]));
+  t(`Brand.gs: PNG freccia ${k}`, png(ctx.FRECCIA_PNG_B64[k]));
 });
 t('Brand.gs: logo neutro invariato (PNG)', Buffer.from(ctx.LOGO_PNG_B64, 'base64').subarray(1, 4).toString() === 'PNG');
 
@@ -50,8 +50,9 @@ const doc = (pillar) => ({
     totali: { imponibileMin: 0, imponibileMax: 0, ivaMin: 0, ivaMax: 0, totaleMin: 0, totaleMax: 0, iva: 22, cpa: 0 } }]
 });
 const hT = ctx.htmlPreventivo_(doc('Strategic Advisory'), { i: 0, bozza: true });
-t('PDF con tema: classe, logo e freccia del pillar', hT.includes('<body class="t-strategic-advisory">') &&
-  hT.includes(ctx.LOGO_TEMA_PNG_B64['strategic-advisory']) && hT.includes(ctx.FRECCIA_PNG_B64['strategic-advisory']));
+t('PDF con tema: classe e freccia del pillar, logo standard', hT.includes('<body class="t-strategic-advisory">') &&
+  hT.includes(ctx.LOGO_PNG_B64) && hT.includes(ctx.FRECCIA_PNG_B64['strategic-advisory']));
+t('Brand.gs: niente loghi per pillar nel PDF', typeof ctx.LOGO_TEMA_PNG_B64 === 'undefined');
 const hN = ctx.htmlPreventivo_(doc('Legal & Corporate'), { i: 0, bozza: true });
 t('PDF neutro: logo a colori pieni, nessuna freccia né classe', hN.includes('<body><div class="foglio">') &&
   hN.includes(ctx.LOGO_PNG_B64) && !hN.includes('class="numdoc"><img'));

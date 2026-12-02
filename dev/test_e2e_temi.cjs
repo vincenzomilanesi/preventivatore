@@ -1,6 +1,6 @@
 /**
  * Collaudo e2e dei colori per pillar (presentazioni dei pillar, pag. 2): schede del passo Pillar ciascuna nel suo
- * colore, tema della pagina (logo della testata sempre standard), freccia accanto al titolo, elenco
+ * colore, tema della pagina e logo della testata con la freccia del pillar accesa, freccia accanto al titolo, elenco
  * in tema neutro con la freccia nella colonna Pillar, anteprima/PDF con logo, freccia e filetti del pillar.
  * Prerequisito: DEV_PILLAR_UFFICIALI=1 node dev/server.mjs 8787 appena avviato.
  * Uso: node dev/test_e2e_temi.cjs [cartella_screenshot]   (scrive anche i PDF di anteprima per il controllo visivo)
@@ -37,7 +37,7 @@ const salvato = (page) => page.waitForSelector('#syncStato:text-is("Salvato")', 
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 
   await page.goto(BASE);
-  t('login: tema neutro e logo a colori pieni', (await tema(page)) === '' && (await logo(page)) === 'assets/brand/logo-chiaro.svg');
+  t('login: tema neutro e logo a colori pieni', (await tema(page)) === '' && (await logo(page)) === 'assets/brand/logo-testata.svg');
   await login(page);
   await page.waitForSelector('.pillar-card');
   t('versione web 1.2.0', /web 1\.2\.0 · server 1\.2\.0/.test(await page.textContent('#versionInfo')));
@@ -60,7 +60,7 @@ const salvato = (page) => page.waitForSelector('#syncStato:text-is("Salvato")', 
     await page.waitForFunction((x) => document.documentElement.getAttribute('data-tema') === x, id);
     const avanti = await page.$eval('.actions button.primary', (e) => getComputedStyle(e).backgroundColor);
     t(`${nome}: pulsanti nel colore del pillar`, avanti === primario, avanti);
-    t(`${nome}: logo della testata standard`, (await logo(page)) === 'assets/brand/logo-chiaro.svg' && await imgOk(page, '.brand-logo'));
+    t(`${nome}: logo con la freccia del pillar`, (await logo(page)) === `assets/brand/logo-testata-${id}.svg` && await imgOk(page, '.brand-logo'));
     t(`${nome}: freccia accanto al titolo`, (await page.getAttribute('.wiz-freccia', 'src')) === `assets/brand/freccia-${id}.svg`);
     await page.screenshot({ path: `${OUT}/t02_pillar_${id}.png` });
   }
@@ -117,7 +117,7 @@ const salvato = (page) => page.waitForSelector('#syncStato:text-is("Salvato")', 
   // ---- elenco: tema neutro, freccia nella colonna Pillar
   await page.click('#navLista');
   await page.waitForSelector('#tabPreventivi tbody tr');
-  t('elenco in tema neutro, logo a colori pieni', (await tema(page)) === '' && (await logo(page)) === 'assets/brand/logo-chiaro.svg');
+  t('elenco in tema neutro, logo a colori pieni', (await tema(page)) === '' && (await logo(page)) === 'assets/brand/logo-testata.svg');
   t('elenco: freccia del pillar nella colonna Pillar', (await page.locator('td[data-col="pillar"] .l-freccia').count()) >= 1 && await imgOk(page, '.l-freccia'));
   await page.screenshot({ path: `${OUT}/t08_elenco.png`, fullPage: true });
   // riapertura dall'elenco: torna il tema del pillar
