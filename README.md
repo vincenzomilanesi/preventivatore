@@ -11,8 +11,8 @@ Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HAN
 |---|---|
 | Catalogo, login, clienti (eLibra + HubSpot) | online |
 | v1: bozze sul server, pagina unica, PDF, numerazione N/AAAA con Rev, stati, blocco, storico, tabella Preventivi con filtri e CSV, Cestino | **online (1.0.2)** |
-| v1.1: colori per pillar (Legal & Tax azzurro, Strategic Advisory verde, Private Wealth rosso, Tech & Law giallo) in portale e PDF | **online** (backend e portale 1.2.0, 02/12). Nessun preventivo colorato finché il catalogo non è riallineato ai 4 pillar ufficiali |
-| v1.3: menu "Allinea pillar ufficiali" (DB_Catalogo ai 4 pillar: mappa dipartimenti, Private Wealth su RE-SUC/LOC/DIC, copia di sicurezza) | **pronta, da caricare** (`docs/HANDOFF_2026-12-02c.md` §00) |
+| v1.1: colori per pillar (Legal & Tax azzurro, Strategic Advisory verde, Private Wealth rosso, Tech & Law giallo) in portale e PDF | **online** (02/12); catalogo allineato ai 4 pillar ufficiali con la 1.3.0 → i preventivi nuovi sono colorati |
+| v1.3: menu "Allinea pillar ufficiali" (DB_Catalogo ai 4 pillar: mappa dipartimenti, Private Wealth su RE-SUC/LOC/DIC, copia di sicurezza) | **online** (1.3.0, 02/12; catalogo `20261202-213137`) |
 | v1.2: tutti vedono e modificano tutti i preventivi; gerarchia riattivabile con il parametro `permessi_gerarchia` = Sì | **online** (1.2.0, 02/12) |
 | Cliente nuovo dal portale, export Excel | da fare (`docs/HANDOFF_2026-12-02.md` §7) |
 
