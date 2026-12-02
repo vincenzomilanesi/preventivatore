@@ -23,7 +23,9 @@ try {
   catalogo = JSON.parse(execFileSync('python3', ['-I', path.join(ROOT, 'dev/catalogo_fixture.py'), ROOT],
     { maxBuffer: 64 * 1024 * 1024 }).toString()).sheets;
 } catch (e) { console.warn('catalogo non caricato (serve python3 + openpyxl):', e.message); }
-const gas = createGas({ root: ROOT, sheets: seedSheets(), catalogo,
+const sheets = seedSheets();
+sheets.Utenti.push(['bruno.head@test.invalid', 'Bruno', 'Head', 'CL', 'Head', 'utente', 'Sì']);   // Head CL (permessi, blocco)
+const gas = createGas({ root: ROOT, sheets, catalogo,
   props: { PROXY_SECRET: SECRET, ALLOWED_DOMAINS: 'test.invalid', DB_CATALOGO_ID: 'db-dev', CATALOGO_FOLDER_ID: 'catalogo-dev',
     PREVENTIVI_FOLDER_ID: 'preventivi-dev' } });
 seedClienti(gas);

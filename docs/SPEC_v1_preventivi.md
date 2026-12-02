@@ -57,3 +57,22 @@ Azioni di riga secondo stato e permessi: Apri/Modifica, Duplica, Approvato, Rifi
 Tutto ricontrollato e ricalcolato sul server (il browser non è fidato); permessi verificati a ogni azione; blocco +
 versione contro le modifiche concorrenti; LockService su numerazione e salvataggi; log completo; nessun dato
 cancellato fisicamente. Test automatici backend (simulatore) ed e2e (browser) su ogni funzione prima di pubblicare.
+
+## 6. Stato (02/12/2026 sera) – v1.0.0 sviluppata e collaudata nel simulatore
+
+| Area | File | Test |
+|---|---|---|
+| Registro, stati, revisioni, blocco, log, permessi, cestino, duplica, totali | `apps-script/Preventivo.gs`, `Logic.gs` | `dev/test_preventivo.mjs` (registro, totali, permessi, blocco, revisioni, entità miste) |
+| PDF compatto (una pagina, numero di pagina) | `htmlPreventivo_`, `DOC_CSS` | anteprima e PDF nei test e2e |
+| Pagina unica, salvataggio automatico, blocco, sola lettura | `public/app.js` | `dev/test_e2e.cjs` |
+| Tabella Preventivi, filtri, CSV, Cestino | `public/lista.js`, `lista.css` | `dev/test_e2e_lista.cjs` (server di sviluppo pulito) |
+
+Messa in opera: HANDOFF_2026-11-24.md §0quater. La v0.7.0 non è mai stata messa in opera: il RegistroPreventivi in
+produzione è vuoto e il setup ne aggiorna le intestazioni al nuovo schema.
+
+Scelte tecniche da sapere:
+- La tabella filtra, ordina ed esporta nel browser (volumi di uno Studio: centinaia di righe l'anno).
+- Il blocco dura `blocco_minuti` (15) ed è rinnovato ogni 2 minuti; chiudendo la pagina si rilascia. Se un PC si
+  spegne di colpo il blocco scade da solo; l'admin può sbloccare subito.
+- La bozza nasce alla scelta del pillar (stato Bozza, nessun numero). Il numero si consuma solo all'emissione.
+- Le date dell'elenco sono AAAA-MM-GG nel foglio e gg/mm/aaaa nel portale.

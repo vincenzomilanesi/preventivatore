@@ -13,3 +13,4 @@ node_modules/
 
 # File Apps Script unico generato da scripts/bundle_gas.sh
 dist/
+.claude/

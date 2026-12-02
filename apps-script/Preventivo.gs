@@ -185,6 +185,7 @@ function actPreventivoCrea_(p, user) {
       AGGIORNATO_IL: now, AGGIORNATO_DA: user.email, ELIMINATO: '', PILLAR: contenuto.pillar && contenuto.pillar.nome || '' });
     scriviContenuto_(id, 1, contenuto);
     var row = rigaRegistro_(id);
+    try { if (contenuto.pillar) aggiornaRiga_(row, sintesiRegistro_(componiDa_(contenuto, user, user.dip).p, contenuto)); } catch (e) { /* catalogo assente */ }
     prendiBlocco_(row, user);
     storico_(row, user, 'crea', []);
     return vista_(row, user);

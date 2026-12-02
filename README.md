@@ -5,18 +5,15 @@ Flusso utente concordato e punti aperti: `docs/SPEC_flusso_configuratore.md`.
 
 Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HANDOFF_2026-11-24.md`.**
 
-## Stato al 02/12/2026
+## Stato al 02/12/2026 (sera)
 
-| Task | Stato |
+| Area | Stato |
 |---|---|
-| 1 – DB unico Servizi/Attività | **fatto** (Google Sheet `DB_Catalogo`) |
-| Infrastruttura + login OTP | **online** su https://preventivi-bacciardi.pages.dev – collaudo login e mail **chiuso** |
-| Passo Cliente (import eLibra/HubSpot, ricerca, dettaglio) | **fatto** – backend v0.4.1 |
-| Passo Pillar (validatore Apps Script, "Verifica e pubblica catalogo", passo 1 nel portale) | **fatto** – v0.5.0, da mettere in opera (handoff §0bis) |
-| Passi Ambito e Servizi (modalità, opzionali, importi, riepilogo) | **fatto** – v0.6.0 |
-| 2 – Identità grafica dal sito | **fatto** – `docs/brand.md` (carta intestata da verificare con lo Studio) |
-| Note, Dati Studio, Verifica ed esporta (numerazione, registro, archivio Drive, PDF) | **fatto** – v0.7.0 |
-| Export Excel, cliente nuovo | da fare |
+| Catalogo, login, clienti (eLibra + HubSpot) | online |
+| **v1.0.0**: bozze sul server, pagina unica, PDF compatto, numerazione N/AAAA con Rev, stati, blocco, storico, tabella Preventivi con filtri e CSV, Cestino | sviluppata e collaudata, **da mettere in opera** (`docs/HANDOFF_2026-11-24.md` §0quater) |
+| Export Excel, cliente nuovo dal portale | da fare |
+
+Analisi della v1: `docs/SPEC_v1_preventivi.md`.
 
 ## Struttura
 

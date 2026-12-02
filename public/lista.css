@@ -1,0 +1,69 @@
+/* Tabella "Preventivi" e "Cestino" (public/lista.js). Usa i token di style.css. */
+.nascosto { display: none; }
+.lista { display: flex; flex-direction: column; gap: 14px; }
+.lista-testa { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.lista-testa h1 { margin: 0; }
+.lista-testa .hint { margin: 2px 0 0; }
+.lista-azioni { display: flex; gap: 8px; flex-wrap: wrap; }
+.lista-card { display: flex; flex-direction: column; gap: 12px; padding: 18px; }
+
+.lista-filtri { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px 12px; align-items: end;
+  padding-bottom: 12px; border-bottom: 1px solid var(--c-border); }
+.lista-filtri .campo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.lista-filtri .campo.largo { grid-column: span 2; }
+.lista-filtri label { font-size: 12px; color: var(--c-muted); text-transform: uppercase; letter-spacing: .04em; }
+.lista-filtri input, .lista-filtri select { width: 100%; padding: 7px 9px; font-size: 14px; }
+.lista-filtri .azzera button { padding: 7px 12px; font-size: 14px; }
+
+.lista-info { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.lista .vuoto { color: var(--c-muted); padding: 24px 0; text-align: center; margin: 0; }
+
+.tab-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--c-border); border-radius: var(--radius); }
+.tab-prev { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 1240px; }
+.tab-prev th { background: var(--c-soft); text-align: left; padding: 0; border-bottom: 1px solid var(--c-border-strong); white-space: nowrap; }
+.tab-prev th.num { text-align: right; }
+.tab-prev .th-sort { width: 100%; text-align: inherit; background: none; border: 0; border-radius: 0; padding: 9px 10px; font-size: 12px;
+  text-transform: uppercase; letter-spacing: .04em; color: var(--c-dark); }
+.tab-prev .th-sort:hover { color: var(--c-primary); }
+.tab-prev th[aria-sort="ascending"] .th-sort, .tab-prev th[aria-sort="descending"] .th-sort { color: var(--c-primary); }
+.tab-prev th.az { padding: 9px 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--c-dark); }
+.tab-prev td { padding: 9px 10px; border-bottom: 1px solid var(--c-border); vertical-align: top; overflow-wrap: normal; word-break: normal;
+  hyphens: auto; }
+.tab-prev td[data-col="emessoIl"], .tab-prev td[data-col="aggiornatoIl"], .tab-prev td[data-col="eliminatoIl"],
+.tab-prev td[data-col="entita"], .tab-prev td[data-col="autore"], .tab-prev td[data-col="pillar"] { white-space: nowrap; }
+.tab-prev td[data-col="cliente"] { min-width: 170px; }
+.tab-prev td[data-col="oggetto"] { min-width: 190px; }
+.tab-prev td[data-col="ambiti"] { min-width: 160px; }
+.tab-prev td.num { text-align: right; white-space: nowrap; }
+.tab-prev tbody tr { cursor: pointer; }
+.tab-prev tbody tr:hover { background: var(--c-primary-soft); }
+.tab-prev .c-num .n { font-weight: 700; color: var(--c-dark); white-space: nowrap; display: block; }
+.tab-prev .piccolo { display: block; font-size: 12px; color: var(--c-muted); }
+.tab-prev .piccolo.avv { color: var(--c-warn); font-weight: 600; }
+
+.badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.b-bozza { background: var(--c-soft); color: var(--c-muted); }
+.b-attesa { background: var(--c-warn-bg); color: var(--c-warn); }
+.b-ok { background: #e3f1e6; color: var(--c-done); }
+.b-no { background: #f8e3e4; color: var(--c-error); }
+
+.tab-prev td.az { min-width: 230px; }
+/* colonna azioni sempre visibile mentre la tabella scorre */
+.tab-prev th.az, .tab-prev td.az { position: sticky; right: 0; background: var(--c-surface); box-shadow: -1px 0 0 var(--c-border); }
+.tab-prev th.az { background: var(--c-soft); }
+.tab-prev tbody tr:hover td.az { background: var(--c-primary-soft); }
+.az-box { display: flex; gap: 4px; flex-wrap: wrap; }
+.az-btn { padding: 4px 8px; font-size: 12px; }
+.az-btn.ok { color: var(--c-done); }
+.az-btn.no, .az-btn.elimina { color: var(--c-error); }
+.az-btn.primo { background: var(--c-primary); color: var(--c-primary-text); border-color: var(--c-primary); }
+
+.lista-pag { display: flex; gap: 10px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.lista-pag button { padding: 6px 12px; font-size: 14px; }
+
+@media (max-width: 600px) {
+  .lista-card { padding: 14px 12px; }
+  .lista-filtri { grid-template-columns: 1fr 1fr; }
+  .lista-filtri .campo.largo { grid-column: span 2; }
+  .lista-testa { align-items: stretch; }
+}

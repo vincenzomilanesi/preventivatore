@@ -6,9 +6,9 @@
 (function () {
   'use strict';
 
-  var WEB_VERSION = '0.7.0';
+  var WEB_VERSION = '1.0.0';
   var TOKEN_KEY = 'prv_token';        // sessionStorage: la sessione muore con la scheda
-  var DRAFT_KEY = 'prv_draft_v1';     // localStorage: bozza del preventivo in corso
+  var DRAFT_KEY = 'prv_draft_v2';     // localStorage: copia di lavoro del preventivo aperto (il preventivo vive sul server)
 
   // Passi del flusso concordato (SPEC v0.3 §1). Il login è il passo 0, fuori dallo stepper.
   var STEPS = [
@@ -16,9 +16,7 @@
     { id: 'cliente', label: 'Cliente' },
     { id: 'ambito', label: 'Ambito' },
     { id: 'servizi', label: 'Servizi' },
-    { id: 'note', label: 'Note' },
-    { id: 'studio', label: 'Dati Studio' },
-    { id: 'verifica', label: 'Verifica ed esporta' }
+    { id: 'preventivo', label: 'Preventivo' }
   ];
 
   var ERR = {
@@ -40,6 +38,14 @@
     QUERY_INVALID: 'Scrivi almeno 2 lettere o cifre (massimo 80 caratteri).',
     NOT_FOUND: 'Cliente non trovato: potrebbe essere stato modificato. Cercalo di nuovo.',
     CATALOGO_NON_PUBBLICABILE: 'Catalogo non pubblicabile.',
+    IN_MODIFICA: 'Il preventivo è in modifica da un altro utente.',
+    BLOCCO_SCADUTO: 'La sessione di modifica è scaduta: ricarica il preventivo.',
+    VERSIONE_SUPERATA: 'Il preventivo è stato modificato altrove: ricaricalo.',
+    NON_MODIFICABILE: 'Il preventivo non è modificabile nel suo stato attuale.',
+    NESSUNA_MODIFICA: 'Non ci sono modifiche da emettere.',
+    STATO_NON_AMMESSO: 'Cambio di stato non ammesso.',
+    MODIFICHE_NON_EMESSE: 'Ci sono modifiche non emesse: emetti la nuova revisione prima di cambiare lo stato.',
+    PREVENTIVO_TROPPO_GRANDE: 'Il preventivo è troppo grande per essere salvato: riduci note o descrizioni.',
     PILLAR_NON_DISPONIBILE: 'Il pillar scelto non è più disponibile: scegline un altro.',
     CATALOGO_NON_DISPONIBILE: 'Catalogo dei servizi non disponibile. Contatta l\'amministratore.'
   };
@@ -68,7 +74,141 @@
   function token() { try { return sessionStorage.getItem(TOKEN_KEY); } catch (e) { return null; } }
   function setToken(t) { try { t ? sessionStorage.setItem(TOKEN_KEY, t) : sessionStorage.removeItem(TOKEN_KEY); } catch (e) {} }
   function loadDraft() { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)) || {}; } catch (e) { return {}; } }
-  function saveDraft(d) { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch (e) {} }
+  /** Copia di lavoro nel browser; con noSync=false (default) parte anche il salvataggio sul server. */
+  function saveDraft(d, noSync) {
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch (e) {}
+    if (!noSync) pianificaSync();
+  }
+
+  // ------------------------------------------------------------------ salvataggio sul server (decisioni V7, V9)
+  // Il preventivo vive sul server (stato Bozza dalla scelta del pillar). Ogni modifica si salva da sola dopo 1,2 s;
+  // il blocco di modifica si rinnova ogni 2 minuti finché la pagina è aperta. Conflitti → sola lettura con avviso.
+  var CAMPI_CONTENUTO = ['pillar', 'ambiti', 'cliente', 'referente', 'oggetto', 'oggettoInterno', 'servizi', 'scontoTotale', 'note', 'pagamento'];
+  var sync = { timer: null, inVolo: false, ancora: false, ultimo: '', stato: '', errore: '' };
+
+  function contenutoDi(d) {
+    var c = {};
+    CAMPI_CONTENUTO.forEach(function (k) { if (d[k] !== undefined) c[k] = d[k]; });
+    return c;
+  }
+
+  function modificabileDraft(d) { return !d.meta || d.meta.modificabile !== false; }
+
+  function pianificaSync() {
+    clearTimeout(sync.timer);
+    var d = loadDraft();
+    if (!d.pillar || !modificabileDraft(d)) return;
+    if (JSON.stringify(contenutoDi(d)) === sync.ultimo && d.id) return;
+    statoSync('Modifiche da salvare…');
+    sync.timer = setTimeout(eseguiSync, 1200);
+  }
+
+  /** Salva subito (prima di anteprima/emissione). Ritorna una promise che si risolve a sync finita. */
+  function salvaOra() {
+    clearTimeout(sync.timer);
+    return new Promise(function (res) {
+      (function attendi() {
+        if (sync.inVolo) { setTimeout(attendi, 150); return; }
+        eseguiSync().then(res);
+      })();
+    });
+  }
+
+  function eseguiSync() {
+    var d = loadDraft();
+    if (!d.pillar || !modificabileDraft(d)) return Promise.resolve(true);
+    var c = contenutoDi(d), js = JSON.stringify(c);
+    if (d.id && js === sync.ultimo) { statoSync(sync.errore ? sync.stato : 'Salvato'); return Promise.resolve(true); }
+    if (sync.inVolo) { sync.ancora = true; return Promise.resolve(true); }
+    sync.inVolo = true;
+    statoSync('Salvataggio…');
+    var p = d.id ? api('preventivo.salva', { id: d.id, versione: d.versione, contenuto: c }) : api('preventivo.crea', { contenuto: c });
+    return p.then(function (r) {
+      sync.inVolo = false;
+      var d2 = loadDraft();
+      if (!r.ok) {
+        if (r.error === 'BLOCCO_SCADUTO' && d.id) {        // blocco scaduto (pausa lunga): si riprende e si riprova
+          return api('preventivo.blocco', { id: d.id }).then(function (b) {
+            if (b.ok) return eseguiSync();
+            return conflitto(b.error);
+          });
+        }
+        return conflitto(r.error);
+      }
+      if (!d.id) {
+        d2.id = r.data.id; d2.meta = metaDa(r.data);
+        var wn = document.getElementById('wizNumero');
+        if (wn) wn.textContent = 'Bozza ' + r.data.id;
+      }
+      d2.versione = r.data.versione;
+      if (r.data.daRiemettere && d2.meta) d2.meta.daRiemettere = true;
+      saveDraft(d2, true);
+      sync.ultimo = js;
+      sync.errore = '';
+      state.verifica = { errori: r.data.errori || [], avvisi: r.data.avvisi || [] };
+      statoSync('Salvato');
+      if (state.onSalvato) state.onSalvato();
+      if (sync.ancora) { sync.ancora = false; return eseguiSync(); }
+      return true;
+    });
+  }
+
+  /** Errore di salvataggio: blocco perso, versione superata, preventivo non più modificabile. */
+  function conflitto(code) {
+    var d = loadDraft();
+    var testi = {
+      IN_MODIFICA: 'Il preventivo è stato aperto in modifica da un altro utente: le ultime modifiche non sono salvate.',
+      VERSIONE_SUPERATA: 'Il preventivo è stato modificato altrove: ricaricalo per vedere la versione aggiornata.',
+      NON_MODIFICABILE: 'Il preventivo non è più modificabile (stato cambiato o eliminato).'
+    };
+    sync.errore = testi[code] || errText(code);
+    if (code === 'IN_MODIFICA' || code === 'VERSIONE_SUPERATA' || code === 'NON_MODIFICABILE' || code === 'NOT_FOUND' || code === 'FORBIDDEN') {
+      d.meta = d.meta || {};
+      d.meta.modificabile = false;
+      saveDraft(d, true);
+    }
+    statoSync('Non salvato', true);
+    render();
+    return false;
+  }
+
+  function statoSync(t, errore) {
+    sync.stato = t;
+    var n = document.getElementById('syncStato');
+    if (n) { n.textContent = t; n.className = 'sync' + (errore ? ' err' : ''); }
+  }
+
+  // rinnovo del blocco finché la pagina è aperta
+  setInterval(function () {
+    var d = loadDraft();
+    if (state.user && d.id && modificabileDraft(d)) {
+      api('preventivo.blocco', { id: d.id }).then(function (r) { if (!r.ok && r.error !== 'NETWORK') conflitto(r.error); });
+    }
+  }, 120000);
+  // uscita dalla pagina: il blocco si rilascia (keepalive) così un collega può aprire il preventivo subito
+  window.addEventListener('pagehide', function () {
+    var d = loadDraft();
+    if (d.id && modificabileDraft(d) && token()) {
+      try {
+        fetch('/api/gas', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'preventivo.rilascia', payload: { id: d.id }, token: token() }) });
+      } catch (e) { /* niente */ }
+    }
+  });
+
+  /** Chiude il preventivo corrente (rilascia il blocco) e ne inizia uno nuovo vuoto. */
+  function nuovoPreventivo() {
+    var d = loadDraft();
+    var fine = function () {
+      localStorage.removeItem(DRAFT_KEY);
+      sync.ultimo = ''; sync.errore = ''; state.verifica = null; state.documenti = null;
+      state.cliente.dettaglio = null; state.cliente.q = ''; state.catalogo.data = null;
+      go('home');
+    };
+    if (d.id && modificabileDraft(d)) return salvaOra().then(function () { return api('preventivo.rilascia', { id: d.id }); }).then(fine);
+    fine();
+    return Promise.resolve();
+  }
 
   function api(action, payload) {
     return fetch('/api/gas', {
@@ -95,14 +235,18 @@
 
   /** Apre un preventivo del registro nella pagina unica (implementazione completa con la pagina unica). */
   function apriPreventivo(id) {
-    return api('preventivo.apri', { id: id }).then(function (r) {
+    var cur = loadDraft();
+    var prima = cur.id && cur.id !== id && modificabileDraft(cur)
+      ? salvaOra().then(function () { return api('preventivo.rilascia', { id: cur.id }); }) : Promise.resolve();
+    return prima.then(function () { return api('preventivo.apri', { id: id }); }).then(function (r) {
       if (!r.ok) return r;
       var c = r.data.contenuto || {};
       var d = { id: r.data.id, versione: r.data.versione, meta: metaDa(r.data), step: 4 };
       ['pillar', 'ambiti', 'cliente', 'referente', 'oggetto', 'oggettoInterno', 'servizi', 'scontoTotale', 'note', 'pagamento']
         .forEach(function (k) { if (c[k] !== undefined) d[k] = c[k]; });
       saveDraft(d, true);
-      state.catalogo.data = null;
+      sync.ultimo = JSON.stringify(contenutoDi(d)); sync.errore = ''; state.verifica = null; state.documenti = null;
+      state.catalogo.data = null; state.cliente.dettaglio = null;
       go('home');
       return r;
     });
@@ -159,9 +303,10 @@
   }
 
   function viewHome() {
+    state.onSalvato = null;
     var draft = loadDraft();
     state.step = Math.min(Math.max(Number(draft.step) || 0, 0), STEPS.length - 1);
-    var chiuso = !!draft.confermato;               // preventivo confermato: si vede solo l'ultimo passo
+    var chiuso = !modificabileDraft(draft);        // sola lettura: si vede solo la pagina del preventivo
     if (chiuso) state.step = STEPS.length - 1;
     var s = STEPS[state.step];
     var nav = el('ol', { class: 'stepper' }, STEPS.map(function (st, i) {
@@ -170,17 +315,33 @@
           disabled: chiuso && i !== state.step ? 'disabled' : null, on: { click: function () { setStep(i); } } })
       ]);
     }));
+    var m = draft.meta || {};
+    var titolo = draft.id ? (m.numero ? 'Preventivo ' + m.numero + (Number(m.rev) > 1 ? ' Rev ' + m.rev : '') : 'Bozza ' + draft.id) : 'Nuovo preventivo';
+    var testa = el('div', { class: 'wiz-testa' }, [
+      el('div', { class: 'wiz-tit' }, [el('span', { class: 'wiz-num', id: 'wizNumero', text: titolo }),
+        draft.id ? badgeStato(m.stato || 'Bozza') : el('span', {}),
+        m.daRiemettere ? el('span', { class: 'badge b-warn b-riem', text: 'modifiche da emettere' }) : el('span', {}),
+        m.bloccatoDa ? el('span', { class: 'badge b-warn', text: 'in modifica da ' + m.bloccatoDa }) : el('span', {})]),
+      el('div', { class: 'wiz-az' }, [el('span', { class: 'sync' + (sync.errore ? ' err' : ''), id: 'syncStato', role: 'status', text: sync.stato }),
+        draft.pillar || draft.id ? el('button', { type: 'button', id: 'btnNuovo', text: 'Nuovo preventivo', on: { click: function () {
+          if (window.confirm('Chiudere questo preventivo e iniziarne uno nuovo? Quello attuale resta salvato nell\'elenco Preventivi.')) nuovoPreventivo();
+        } } }) : el('span', {})])
+    ]);
+    var parts = [testa, nav];
+    if (sync.errore) parts.push(el('p', { class: 'avviso', id: 'syncErrore' }, [sync.errore + ' ',
+      draft.id ? el('button', { type: 'button', class: 'link', text: 'Ricarica il preventivo', on: { click: function () { apriPreventivo(draft.id); } } }) : '']));
     var prev = el('button', { type: 'button', text: '← Indietro', disabled: state.step === 0 || chiuso ? 'disabled' : null,
       on: { click: function () { setStep(state.step - 1); } } });
     var next = el('button', { type: 'button', class: 'primary', text: 'Avanti →',
       disabled: state.step === STEPS.length - 1 ? 'disabled' : null, on: { click: function () { setStep(state.step + 1); } } });
-    return el('section', { class: 'wizard' }, [
-      nav,
-      el('div', { class: 'card step', 'data-step': s.id }, [el('h1', { text: s.label })].concat(
-        STEP_VIEWS[s.id] ? STEP_VIEWS[s.id](draft) : [el('p', { class: 'placeholder', text: 'Passo in costruzione.' })])),
-      el('div', { class: 'actions' }, [prev, next])
-    ]);
+    parts.push(el('div', { class: 'card step', 'data-step': s.id }, [el('h1', { text: s.label })].concat(
+      STEP_VIEWS[s.id] ? STEP_VIEWS[s.id](draft) : [el('p', { class: 'placeholder', text: 'Passo in costruzione.' })])));
+    if (state.step < STEPS.length - 1) parts.push(el('div', { class: 'actions' }, [prev, next]));
+    return el('section', { class: 'wizard' }, parts);
   }
+
+  var STATO_CLASSE = { 'Bozza': 'b-bozza', 'Da approvare': 'b-attesa', 'Approvato': 'b-ok', 'Rifiutato': 'b-ko' };
+  function badgeStato(st) { return el('span', { class: 'badge ' + (STATO_CLASSE[st] || 'b-bozza'), text: st }); }
 
   // ------------------------------------------------------------------ passo Pillar
   // Pillar del catalogo PUBBLICATO (attivi e con servizi). Nella bozza: nome del pillar + versione del catalogo.
@@ -348,191 +509,260 @@
 
   function fmtRange(min, max) { return min === max ? EUR.format(min) : EUR.format(min) + ' – ' + EUR.format(max); }
 
+  // ------------------------------------------------------------------ editor di un servizio (passo Servizi e pagina unica)
+  /**
+   * Interfaccia dei servizi del pillar. opts.modo = 'scelta' (passo Servizi: spunta + configurazione) o 'fisarmonica'
+   * (pagina unica: solo i servizi scelti, chiusi = riga di riepilogo, aperti = configurazione completa).
+   * onChange() è chiamata a ogni modifica (riepilogo). Ritorna {card(s), refresh(id)}.
+   */
+  function serviziUI(data, root, opts) {
+    var byId = {};
+    data.servizi.forEach(function (s) { byId[s.id] = s; });
+    var aperti = state.aperti || (state.aperti = {});
+    function cfgOf(id) { return (loadDraft().servizi || {})[id] || null; }
+    function update(id, fn) {
+      var d = loadDraft();
+      d.servizi = d.servizi || {};
+      fn(d.servizi[id], d);
+      saveDraft(d);
+    }
+    function refresh(id) {
+      var old = root.querySelector('.srv[data-id="' + CSS.escape(id) + '"]');
+      if (old) old.replaceWith(card(byId[id]));
+      opts.onChange();
+    }
+    function syncOre(s, c) {
+      if (c.oreAuto === false) return;
+      var o = oreServizio(s, c);
+      c.oreMin = o.min || o.max ? String(o.min) : '';
+      c.oreMax = o.min || o.max ? String(o.max) : '';
+    }
+    function meta(s) { return [s.dip + (s.dipNome ? ' – ' + s.dipNome : ''), s.head ? 'head ' + s.head : '', s.entita].filter(Boolean).join(' · '); }
+
+    function card(s) {
+      var c = cfgOf(s.id);
+      if (opts.modo === 'fisarmonica') {
+        var r = rigaServizio(c);
+        var sum = el('summary', { class: 'srv-sum' }, [
+          el('span', { class: 'srv-tit' }, [el('span', { class: 'srv-nome', text: s.nome }), el('span', { class: 'srv-meta', text: meta(s) })]),
+          el('span', { class: 'srv-mod', text: c.modalita === 'Corpo' ? 'A corpo' : 'Time & Material' }),
+          el('span', { class: 'srv-imp' + (r.vuoto || r.errore ? ' vuoto' : ''), 'data-imp': s.id,
+            text: r.errore ? '⚠ ' + r.errore : r.vuoto ? 'importo da inserire' : fmtRange(r.min, r.max) })]);
+        var det = el('details', { class: 'srv scelto', 'data-id': s.id, open: aperti[s.id] ? 'open' : null }, [sum]);
+        det.addEventListener('toggle', function () { aperti[s.id] = det.open; });
+        det.appendChild(corpo(s, c));
+        return det;
+      }
+      var chk = el('input', { type: 'checkbox', id: 'chk-' + s.id, checked: c ? 'checked' : null,
+        on: { change: function () {
+          update(s.id, function (_, d) {
+            if (chk.checked) {
+              var n = { modalita: s.modalita[0], importo: '', tariffa: '', oreMin: '', oreMax: '', oreAuto: true, opz: {}, sconto: '', mostraDescrizione: false };
+              syncOre(s, n);
+              d.servizi[s.id] = n;
+            } else delete d.servizi[s.id];
+          });
+          refresh(s.id);
+        } } });
+      var head = el('label', { class: 'srv-head', for: 'chk-' + s.id }, [chk, el('span', { class: 'srv-tit' }, [
+        el('span', { class: 'srv-nome', text: s.nome }), el('span', { class: 'srv-meta', text: meta(s) }),
+        s.descrizione ? el('span', { class: 'srv-desc', text: s.descrizione }) : el('span', {})
+      ])]);
+      var node = el('div', { class: 'srv' + (c ? ' scelto' : ''), 'data-id': s.id }, [head]);
+      if (c) node.appendChild(corpo(s, c));
+      return node;
+    }
+
+    function corpo(s, c) {
+      var body = el('div', { class: 'srv-body' });
+      if (s.modalita.length > 1) {
+        body.appendChild(el('div', { class: 'blocco' }, [el('span', { class: 'etichetta', text: 'Modalità' }),
+          el('div', { class: 'modalita', role: 'radiogroup' }, s.modalita.map(function (m) {
+            var rb = el('input', { type: 'radio', name: 'mod-' + s.id, value: m, checked: c.modalita === m ? 'checked' : null,
+              on: { change: function () { update(s.id, function (x) { x.modalita = m; }); refresh(s.id); } } });
+            return el('label', { class: c.modalita === m ? 'on' : '' }, [rb, m === 'Corpo' ? 'A corpo' : 'Time & Material']);
+          }))]));
+      }
+      var sempre = s.attivita.filter(function (a) { return a.quando === 'Sempre'; });
+      var opz = s.attivita.filter(function (a) { return a.quando !== 'Sempre'; });
+      var oreTxt = function (a) { return a.oreMin === null || a.oreMax === null ? 'ore da definire'
+        : (a.oreMin === a.oreMax ? NUM.format(a.oreMin) : NUM.format(a.oreMin) + '–' + NUM.format(a.oreMax)) + ' h'; };
+      var incl = el('ul', { class: 'att' }, sempre.map(function (a) {
+        return el('li', {}, [el('span', { class: 'a-txt', text: a.testo }), el('span', { class: 'a-ore', text: oreTxt(a) })]);
+      }));
+      body.appendChild(opts.modo === 'fisarmonica'
+        ? el('details', { class: 'dettagli' }, [el('summary', { text: 'Attività incluse (' + sempre.length + ')' }), incl])
+        : el('div', { class: 'blocco' }, [el('span', { class: 'etichetta', text: 'Attività incluse (' + sempre.length + ')' }), incl]));
+      if (opz.length) {
+        body.appendChild(el('div', { class: 'blocco' }, [el('span', { class: 'etichetta', text: 'Attività opzionali' }),
+          el('ul', { class: 'att' }, opz.map(function (a) {
+            var on = Object.prototype.hasOwnProperty.call(c.opz || {}, a.id);
+            var cb = el('input', { type: 'checkbox', id: 'opz-' + a.id, checked: on ? 'checked' : null, on: { change: function () {
+              update(s.id, function (x) {
+                x.opz = x.opz || {};
+                if (cb.checked) x.opz[a.id] = String(a.qta || 1); else delete x.opz[a.id];
+                syncOre(s, x);
+              });
+              refresh(s.id);
+            } } });
+            var qta = on ? el('input', { type: 'number', class: 'a-qta', min: '0', step: '1', 'aria-label': 'Quantità ' + a.testo,
+              value: c.opz[a.id], on: { change: function () {
+                update(s.id, function (x) { x.opz[a.id] = qta.value; syncOre(s, x); });
+                refresh(s.id);
+              } } }) : null;
+            var cond = [a.quando, a.condizione].filter(Boolean).join(': ');
+            return el('li', {}, [
+              el('label', { class: 'a-txt', for: 'opz-' + a.id }, [cb, el('span', {}, [a.testo, el('span', { class: 'a-cond', text: cond })])]),
+              el('span', { class: 'a-ore' }, [qta ? qta : '', qta && a.unita ? ' ' + a.unita.toLowerCase() + ' · ' : '', oreTxt(a)])
+            ]);
+          }))]));
+      }
+      var budget = el('p', { class: 'budget', 'data-budget': s.id });
+      var field = function (key, label, step, cls, extra) {
+        var inp = el('input', { type: 'number', min: '0', max: extra && extra.max, step: step, inputmode: 'decimal', id: key + '-' + s.id,
+          value: c[key] || '', on: { input: function () {
+            update(s.id, function (x) { x[key] = inp.value; if (key === 'oreMin' || key === 'oreMax') x.oreAuto = false; });
+            if (key === 'oreMin' || key === 'oreMax') showOre(false);
+            showBudget();
+            opts.onChange();
+          } } });
+        return el('div', { class: 'campo' + (cls ? ' ' + cls : '') }, [el('label', { for: key + '-' + s.id, text: label }), inp]);
+      };
+      var o = oreServizio(s, c);
+      var imp = el('div', { class: 'blocco' }, [el('span', { class: 'etichetta', text: 'Importo' })]);
+      var nota = null, ripristina = null, stima = '';
+      if (c.modalita === 'Corpo') {
+        imp.appendChild(el('div', { class: 'campi' }, [field('importo', 'Importo a corpo (€)', '0.01'),
+          field('sconto', 'Sconto %', '0.5', 'corto', { max: '100' })]));
+      } else {
+        imp.appendChild(el('div', { class: 'campi' }, [field('tariffa', 'Tariffa (€/h)', '0.01'),
+          field('oreMin', 'Ore min', '0.5', 'corto'), field('oreMax', 'Ore max', '0.5', 'corto'), field('sconto', 'Sconto %', '0.5', 'corto', { max: '100' })]));
+        stima = 'Stima dal catalogo: ' + (o.min || o.max ? NUM.format(o.min) + '–' + NUM.format(o.max) + ' h' : 'non disponibile') +
+          (o.mancanti ? ' (' + o.mancanti + ' attività senza ore)' : '');
+        nota = el('p', { class: 'nota' });
+        ripristina = el('button', { type: 'button', class: 'link', text: 'Ripristina le ore dal catalogo', on: { click: function () {
+          update(s.id, function (x) { x.oreAuto = true; syncOre(s, x); });
+          refresh(s.id);
+        } } });
+        imp.appendChild(nota);
+        imp.appendChild(el('div', {}, [ripristina]));
+        showOre(c.oreAuto !== false);
+      }
+      imp.appendChild(budget);
+      body.appendChild(imp);
+      // descrizione per il PDF (decisione V14)
+      var descr = c.descrizione !== undefined && c.descrizione !== null ? c.descrizione : (s.descrizione || '');
+      var ta = el('textarea', { id: 'desc-' + s.id, rows: '3', maxlength: '1500', 'aria-label': 'Descrizione del servizio nel PDF',
+        on: { input: function () { update(s.id, function (x) { x.descrizione = ta.value; }); } } });
+      ta.value = descr;
+      ta.hidden = !c.mostraDescrizione;
+      var cbd = el('input', { type: 'checkbox', id: 'mdesc-' + s.id, checked: c.mostraDescrizione ? 'checked' : null, on: { change: function () {
+        update(s.id, function (x) { x.mostraDescrizione = cbd.checked; if (cbd.checked && (x.descrizione === undefined || x.descrizione === null)) x.descrizione = s.descrizione || ''; });
+        ta.hidden = !cbd.checked;
+      } } });
+      body.appendChild(el('div', { class: 'blocco' }, [
+        el('label', { class: 'check', for: 'mdesc-' + s.id }, [cbd, ' Mostra la descrizione del servizio nel PDF']), ta]));
+      var lista = function (t) { return el('ul', {}, t.split(/;\s*/).filter(Boolean).map(function (x) { return el('li', { text: x }); })); };
+      if (s.incluso || s.escluso) {
+        body.appendChild(el('details', { class: 'dettagli' }, [el('summary', { text: 'Cosa è incluso ed escluso (catalogo)' })]
+          .concat(s.incluso ? [el('strong', { text: 'Incluso' }), lista(s.incluso)] : [])
+          .concat(s.escluso ? [el('strong', { text: 'Escluso' }), lista(s.escluso)] : [])));
+      }
+      showBudget();
+      return body;
+
+      function showOre(auto) {
+        if (!nota) return;
+        nota.textContent = stima + (auto ? '' : ' · ore modificate a mano');
+        ripristina.hidden = auto;
+      }
+      function showBudget() {
+        var cur = cfgOf(s.id) || c, r = rigaServizio(cur);
+        budget.className = 'budget' + (r.vuoto ? ' vuoto' : '');
+        budget.textContent = r.errore ? '⚠ ' + r.errore : r.vuoto ? 'Importo da inserire'
+          : (cur.modalita === 'Corpo' ? 'Totale servizio: ' : 'Budget stimato: ') + fmtRange(r.min, r.max) +
+            (r.sconto ? ' (sconto ' + NUM.format(r.sconto) + '%)' : '');
+        var head = root.querySelector('[data-imp="' + CSS.escape(s.id) + '"]');
+        if (head) { head.textContent = r.errore ? '⚠ ' + r.errore : r.vuoto ? 'importo da inserire' : fmtRange(r.min, r.max); }
+      }
+    }
+    return { card: card, refresh: refresh, byId: byId };
+  }
+
+  /** Importo netto di una riga (anteprima: il server ricalcola): lordo − sconto %. */
+  function rigaServizio(cfg) {
+    var r = importoServizio(cfg);
+    if (r.vuoto || r.errore) return r;
+    var sc = numOrNull(cfg.sconto);
+    if (isNaN(sc) || sc > 100) return { errore: 'Sconto non valido' };
+    sc = sc || 0;
+    return { min: Math.round(r.min * (1 - sc / 100) * 100) / 100, max: Math.round(r.max * (1 - sc / 100) * 100) / 100, sconto: sc };
+  }
+
+  /** Totali per entità e complessivi come sul server (decisione V11). al = {cpa, iva, cpaEntita}. */
+  function calcolaTotali(d, byId, al) {
+    var perEnt = {}, ordine = [], daCompletare = 0;
+    var r2 = function (n) { return Math.round(n * 100) / 100; };
+    Object.keys(d.servizi || {}).forEach(function (id) {
+      var s = byId[id];
+      if (!s) return;
+      var r = rigaServizio(d.servizi[id]);
+      if (!perEnt[s.entita]) { perEnt[s.entita] = { subMin: 0, subMax: 0, n: 0 }; ordine.push(s.entita); }
+      perEnt[s.entita].n++;
+      if (r.vuoto || r.errore) { daCompletare++; return; }
+      perEnt[s.entita].subMin += r.min; perEnt[s.entita].subMax += r.max;
+    });
+    var st = numOrNull(d.scontoTotale);
+    st = isNaN(st) || st > 100 ? 0 : (st || 0);
+    var tot = { subMin: 0, subMax: 0, impMin: 0, impMax: 0, cpaMin: 0, cpaMax: 0, ivaMin: 0, ivaMax: 0, totMin: 0, totMax: 0 };
+    var docs = ordine.map(function (en) {
+      var e = perEnt[en], x = { entita: en, n: e.n };
+      x.subMin = r2(e.subMin); x.subMax = r2(e.subMax);
+      x.impMin = r2(x.subMin * (1 - st / 100)); x.impMax = r2(x.subMax * (1 - st / 100));
+      x.cpa = (al.cpaEntita || []).indexOf(en) >= 0 ? al.cpa : 0;
+      x.cpaMin = r2(x.impMin * x.cpa / 100); x.cpaMax = r2(x.impMax * x.cpa / 100);
+      x.ivaMin = r2((x.impMin + x.cpaMin) * al.iva / 100); x.ivaMax = r2((x.impMax + x.cpaMax) * al.iva / 100);
+      x.totMin = r2(x.impMin + x.cpaMin + x.ivaMin); x.totMax = r2(x.impMax + x.cpaMax + x.ivaMax);
+      Object.keys(tot).forEach(function (k) { tot[k] = r2(tot[k] + x[k]); });
+      return x;
+    });
+    return { docs: docs, tot: tot, scontoTotale: st, daCompletare: daCompletare };
+  }
+
+  // ------------------------------------------------------------------ passo Servizi (scelta)
   function stepServizi(draft) {
     if (!draft.pillar || !draft.pillar.nome) return prerequisito('Scegli prima il pillar del preventivo.', 0, 'Vai a Pillar');
     if (!draft.ambiti || !draft.ambiti.length) return prerequisito('Scegli prima almeno un ambito.', 2, 'Vai ad Ambito');
     var box = el('div', { class: 'pillar-box', id: 'serviziBox' }, [el('p', { class: 'hint', text: 'Caricamento…' })]);
     var riep = el('div', { class: 'riepilogo', id: 'riepilogo', 'aria-live': 'polite' });
     conCatalogo(draft, box, function (data) {
-      var byId = {};
+      var d0 = loadDraft(), byId = {};
       data.servizi.forEach(function (s) { byId[s.id] = s; });
-      // servizi della bozza spariti dal catalogo (nuova versione pubblicata): si tolgono e si avvisa
-      var d0 = loadDraft(), tolti = Object.keys(d0.servizi || {}).filter(function (id) { return !byId[id]; });
+      var tolti = Object.keys(d0.servizi || {}).filter(function (id) { return !byId[id]; });
       if (tolti.length) { tolti.forEach(function (id) { delete d0.servizi[id]; }); saveDraft(d0); }
       var amb = d0.ambiti.filter(function (a) { return data.ambiti.some(function (x) { return x.nome === a; }); });
-      var parts = [el('p', { class: 'hint', text: 'Spunta i servizi da includere. Per ciascuno scegli la modalità, le attività opzionali e inserisci l\'importo.' })];
+      var ui = serviziUI(data, box, { modo: 'scelta', onChange: riepilogo });
+      var parts = [el('p', { class: 'hint', text: 'Spunta i servizi da includere e inserisci gli importi. Potrai rifinire tutto nella pagina Preventivo.' })];
       if (tolti.length) parts.push(el('p', { class: 'avviso', text: 'Il catalogo è stato aggiornato: ' + tolti.length +
         (tolti.length === 1 ? ' servizio scelto non è più disponibile ed è stato tolto.' : ' servizi scelti non sono più disponibili e sono stati tolti.') }));
       amb.forEach(function (a) {
         parts.push(el('div', { class: 'amb-gruppo' }, [el('h2', { class: 'amb-titolo', text: a })].concat(
-          data.servizi.filter(function (s) { return s.ambito === a; }).map(card))));
+          data.servizi.filter(function (s) { return s.ambito === a; }).map(ui.card))));
       });
       parts.push(riep);
       box.replaceChildren.apply(box, parts);
       riepilogo();
 
-      function cfgOf(id) { return (loadDraft().servizi || {})[id] || null; }
-      function update(id, fn) {
-        var d = loadDraft();
-        d.servizi = d.servizi || {};
-        fn(d.servizi[id], d);
-        saveDraft(d);
-      }
-      function refresh(id) {
-        var old = box.querySelector('.srv[data-id="' + CSS.escape(id) + '"]');
-        if (old) old.replaceWith(card(byId[id]));
-        riepilogo();
-      }
-      function syncOre(s, c) {
-        if (c.oreAuto === false) return;
-        var o = oreServizio(s, c);
-        c.oreMin = o.min || o.max ? String(o.min) : '';
-        c.oreMax = o.min || o.max ? String(o.max) : '';
-      }
-
-      function card(s) {
-        var c = cfgOf(s.id);
-        var chk = el('input', { type: 'checkbox', id: 'chk-' + s.id, checked: c ? 'checked' : null,
-          on: { change: function () {
-            update(s.id, function (_, d) {
-              if (chk.checked) {
-                var n = { modalita: s.modalita[0], importo: '', tariffa: '', oreMin: '', oreMax: '', oreAuto: true, opz: {} };
-                syncOre(s, n);
-                d.servizi[s.id] = n;
-              } else delete d.servizi[s.id];
-            });
-            refresh(s.id);
-          } } });
-        var meta = [s.dip + (s.dipNome ? ' – ' + s.dipNome : ''), s.head ? 'head ' + s.head : '', s.entita].filter(Boolean).join(' · ');
-        var head = el('label', { class: 'srv-head', for: 'chk-' + s.id }, [chk, el('span', { class: 'srv-tit' }, [
-          el('span', { class: 'srv-nome', text: s.nome }), el('span', { class: 'srv-meta', text: meta }),
-          s.descrizione ? el('span', { class: 'srv-desc', text: s.descrizione }) : el('span', {})
-        ])]);
-        var node = el('div', { class: 'srv' + (c ? ' scelto' : ''), 'data-id': s.id }, [head]);
-        if (c) node.appendChild(corpo(s, c));
-        return node;
-      }
-
-      function corpo(s, c) {
-        var body = el('div', { class: 'srv-body' });
-        // modalità
-        if (s.modalita.length > 1) {
-          body.appendChild(el('div', { class: 'blocco' }, [el('span', { class: 'etichetta', text: 'Modalità' }),
-            el('div', { class: 'modalita', role: 'radiogroup' }, s.modalita.map(function (m) {
-              var rb = el('input', { type: 'radio', name: 'mod-' + s.id, value: m, checked: c.modalita === m ? 'checked' : null,
-                on: { change: function () { update(s.id, function (x) { x.modalita = m; }); refresh(s.id); } } });
-              return el('label', { class: c.modalita === m ? 'on' : '' }, [rb, m === 'Corpo' ? 'A corpo' : 'Time & Material']);
-            }))]));
-        }
-        // attività
-        var sempre = s.attivita.filter(function (a) { return a.quando === 'Sempre'; });
-        var opz = s.attivita.filter(function (a) { return a.quando !== 'Sempre'; });
-        var oreTxt = function (a) { return a.oreMin === null || a.oreMax === null ? 'ore da definire'
-          : (a.oreMin === a.oreMax ? NUM.format(a.oreMin) : NUM.format(a.oreMin) + '–' + NUM.format(a.oreMax)) + ' h'; };
-        var att = el('div', { class: 'blocco' }, [el('span', { class: 'etichetta', text: 'Attività incluse (' + sempre.length + ')' }),
-          el('ul', { class: 'att' }, sempre.map(function (a) {
-            return el('li', {}, [el('span', { class: 'a-txt', text: a.testo }), el('span', { class: 'a-ore', text: oreTxt(a) })]);
-          }))]);
-        body.appendChild(att);
-        if (opz.length) {
-          body.appendChild(el('div', { class: 'blocco' }, [el('span', { class: 'etichetta', text: 'Attività opzionali' }),
-            el('ul', { class: 'att' }, opz.map(function (a) {
-              var on = Object.prototype.hasOwnProperty.call(c.opz || {}, a.id);
-              var cb = el('input', { type: 'checkbox', id: 'opz-' + a.id, checked: on ? 'checked' : null, on: { change: function () {
-                update(s.id, function (x) {
-                  x.opz = x.opz || {};
-                  if (cb.checked) x.opz[a.id] = String(a.qta || 1); else delete x.opz[a.id];
-                  syncOre(s, x);
-                });
-                refresh(s.id);
-              } } });
-              var qta = on ? el('input', { type: 'number', class: 'a-qta', min: '0', step: '1', 'aria-label': 'Quantità ' + a.testo,
-                value: c.opz[a.id], on: { change: function () {
-                  update(s.id, function (x) { x.opz[a.id] = qta.value; syncOre(s, x); });
-                  refresh(s.id);
-                } } }) : null;
-              var cond = [a.quando, a.condizione].filter(Boolean).join(': ');
-              return el('li', {}, [
-                el('label', { class: 'a-txt', for: 'opz-' + a.id }, [cb, el('span', {}, [a.testo, el('span', { class: 'a-cond', text: cond })])]),
-                el('span', { class: 'a-ore' }, [qta ? qta : '', qta && a.unita ? ' ' + a.unita.toLowerCase() + ' · ' : '', oreTxt(a)])
-              ]);
-            }))]));
-        }
-        // importo
-        var budget = el('p', { class: 'budget', 'data-budget': s.id });
-        var field = function (key, label, step, cls) {
-          var inp = el('input', { type: 'number', min: '0', step: step, inputmode: 'decimal', id: key + '-' + s.id, value: c[key] || '',
-            on: { input: function () {
-              update(s.id, function (x) { x[key] = inp.value; if (key === 'oreMin' || key === 'oreMax') x.oreAuto = false; });
-              if (key === 'oreMin' || key === 'oreMax') showOre(false);
-              showBudget();
-              riepilogo();
-            } } });
-          return el('div', { class: 'campo' + (cls ? ' ' + cls : '') }, [el('label', { for: key + '-' + s.id, text: label }), inp]);
-        };
-        var o = oreServizio(s, c);
-        var imp = el('div', { class: 'blocco' }, [el('span', { class: 'etichetta', text: 'Importo' })]);
-        if (c.modalita === 'Corpo') {
-          imp.appendChild(el('div', { class: 'campi' }, [field('importo', 'Importo a corpo (€)', '0.01')]));
-        } else {
-          imp.appendChild(el('div', { class: 'campi' }, [field('tariffa', 'Tariffa (€/h)', '0.01'),
-            field('oreMin', 'Ore min', '0.5', 'corto'), field('oreMax', 'Ore max', '0.5', 'corto')]));
-          var stima = 'Stima dal catalogo: ' + (o.min || o.max ? NUM.format(o.min) + '–' + NUM.format(o.max) + ' h' : 'non disponibile') +
-            (o.mancanti ? ' (' + o.mancanti + ' attività senza ore)' : '');
-          var nota = el('p', { class: 'nota' });
-          var ripristina = el('button', { type: 'button', class: 'link', text: 'Ripristina le ore dal catalogo', on: { click: function () {
-            update(s.id, function (x) { x.oreAuto = true; syncOre(s, x); });
-            refresh(s.id);
-          } } });
-          imp.appendChild(nota);
-          imp.appendChild(el('div', {}, [ripristina]));
-          showOre(c.oreAuto !== false);
-        }
-
-        function showOre(auto) {
-          if (c.modalita === 'Corpo') return;
-          nota.textContent = stima + (auto ? '' : ' · ore modificate a mano');
-          ripristina.hidden = auto;
-        }
-        imp.appendChild(budget);
-        body.appendChild(imp);
-        // incluso / escluso
-        var lista = function (t) { return el('ul', {}, t.split(/;\s*/).filter(Boolean).map(function (x) { return el('li', { text: x }); })); };
-        if (s.incluso || s.escluso) {
-          body.appendChild(el('details', { class: 'dettagli' }, [el('summary', { text: 'Cosa è incluso ed escluso' })]
-            .concat(s.incluso ? [el('strong', { text: 'Incluso' }), lista(s.incluso)] : [])
-            .concat(s.escluso ? [el('strong', { text: 'Escluso' }), lista(s.escluso)] : [])));
-        }
-        showBudget();
-        return body;
-
-        function showBudget() {
-          var r = importoServizio(cfgOf(s.id) || c);
-          budget.className = 'budget' + (r.vuoto ? ' vuoto' : '');
-          budget.textContent = r.errore ? '⚠ ' + r.errore : r.vuoto ? 'Importo da inserire'
-            : (c.modalita === 'Corpo' ? 'Totale servizio: ' : 'Budget stimato: ') + fmtRange(r.min, r.max);
-        }
-      }
-
       function riepilogo() {
-        var sel = loadDraft().servizi || {};
-        var ids = Object.keys(sel).filter(function (id) { return byId[id]; });
-        var corpo = 0, tmMin = 0, tmMax = 0, daCompletare = 0, ent = {};
-        ids.forEach(function (id) {
-          var r = importoServizio(sel[id]);
-          ent[byId[id].entita] = true;
-          if (r.vuoto || r.errore) { daCompletare++; return; }
-          if (sel[id].modalita === 'Corpo') corpo += r.min; else { tmMin += r.min; tmMax += r.max; }
-        });
+        var d = loadDraft(), t = calcolaTotali(d, byId, state.aliquote || { cpa: 4, iva: 22, cpaEntita: ['SLB'] });
         var voce = function (lab, val) { return el('div', { class: 'r-voce' }, [el('span', { class: 'r-lab', text: lab }), el('span', { class: 'r-val', text: val })]); };
-        var items = [voce('Servizi', String(ids.length)), voce('A corpo', EUR.format(corpo)), voce('T&M stimato', fmtRange(tmMin, tmMax)),
-          voce('Totale', fmtRange(corpo + tmMin, corpo + tmMax))];
+        var n = Object.keys(d.servizi || {}).filter(function (id) { return byId[id]; }).length;
+        var items = [voce('Servizi', String(n)), voce('Imponibile', fmtRange(t.tot.impMin, t.tot.impMax)), voce('Totale con CPA e IVA', fmtRange(t.tot.totMin, t.tot.totMax))];
         items[1].classList.add('det');
-        items[2].classList.add('det');
         var note = [];
-        if (daCompletare) note.push(daCompletare + (daCompletare === 1 ? ' servizio senza importo valido' : ' servizi senza importo valido'));
-        if (Object.keys(ent).length > 1) note.push('Servizi di ' + Object.keys(ent).join(' e ') + ': alla conferma si generano preventivi collegati, uno per entità');
-        note.push('Importi IVA esclusa, anteprima: il calcolo definitivo avviene alla conferma');
+        if (t.daCompletare) note.push(t.daCompletare + (t.daCompletare === 1 ? ' servizio senza importo valido' : ' servizi senza importo valido'));
+        if (t.docs.length > 1) note.push('Servizi di ' + t.docs.map(function (x) { return x.entita; }).join(' e ') + ': all\'emissione si generano preventivi collegati');
+        note.push('Anteprima: il calcolo definitivo lo fa il server');
         items.push(el('span', { class: 'r-nota', text: note.join(' · ') }));
         riep.replaceChildren.apply(riep, items);
       }
@@ -540,9 +770,7 @@
     return [box];
   }
 
-  // ------------------------------------------------------------------ passo Note
-  // Editor leggero: grassetto, corsivo, sottolineato, elenco (SPEC §3). Nella bozza: HTML già ripulito (stessi tag
-  // ammessi dal server, che lo ripulisce di nuovo). Limite: NOTE_MAX caratteri visibili.
+  // ------------------------------------------------------------------ editor delle note
   var NOTE_MAX = 1000;
   var NOTE_TAGS = { B: 'b', STRONG: 'b', I: 'i', EM: 'i', U: 'u', UL: 'ul', LI: 'li', BR: 'br', P: 'p', DIV: 'p' };
 
@@ -566,8 +794,8 @@
     return cleanNote(doc.body);
   }
 
-  function stepNote(draft) {
-    var ed = el('div', { class: 'note-editor', id: 'noteEditor', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true',
+  function editorNote(draft, sola) {
+    var ed = el('div', { class: 'note-editor', id: 'noteEditor', contenteditable: sola ? 'false' : 'true', role: 'textbox', 'aria-multiline': 'true',
       'aria-label': 'Note del preventivo', spellcheck: 'true' });
     ed.innerHTML = noteDaBozza(draft.note);
     var cnt = el('p', { class: 'status', id: 'noteContatore', role: 'status' });
@@ -575,13 +803,15 @@
       return el('button', { type: 'button', class: 'tb', title: title, 'aria-label': title, text: label,
         on: { mousedown: function (e) { e.preventDefault(); }, click: function () { ed.focus(); document.execCommand(c, false, null); salva(); } } });
     }
-    function salva() {
+    function conta() {
       var n = ed.textContent.length;
       cnt.textContent = n + ' / ' + NOTE_MAX + ' caratteri' + (n > NOTE_MAX ? ' – troppo lungo: accorcia il testo' : '');
       cnt.className = 'status' + (n > NOTE_MAX ? ' over' : '');
+    }
+    function salva() {
+      conta();
       var d = loadDraft();
-      var html = cleanNote(ed);
-      d.note = ed.textContent.replace(/[\s ]/g, '') ? html : '';
+      d.note = ed.textContent.replace(/[\s ]/g, '') ? cleanNote(ed) : '';
       saveDraft(d);
     }
     ed.addEventListener('input', salva);
@@ -589,72 +819,285 @@
       e.preventDefault();
       document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain'));
     });
-    setTimeout(function () { var n = ed.textContent.length; cnt.textContent = n + ' / ' + NOTE_MAX + ' caratteri'; }, 0);
-    return [
-      el('p', { class: 'hint', text: 'Note facoltative che compaiono nel preventivo (condizioni particolari, tempi, riferimenti). Massimo ' +
-        NOTE_MAX + ' caratteri.' }),
-      el('div', { class: 'toolbar', role: 'toolbar', 'aria-label': 'Formattazione' }, [
+    setTimeout(conta, 0);
+    return el('div', { class: 'blocco-note' }, [
+      sola ? el('span', {}) : el('div', { class: 'toolbar', role: 'toolbar', 'aria-label': 'Formattazione' }, [
         cmd('bold', 'G', 'Grassetto'), cmd('italic', 'C', 'Corsivo'), cmd('underline', 'S', 'Sottolineato'),
         cmd('insertUnorderedList', '• Elenco', 'Elenco puntato')]),
-      ed, cnt
-    ];
+      ed, cnt]);
   }
 
-  // ------------------------------------------------------------------ passo Dati Studio
-  // Carta intestata dell'entità che emette (SERVIZI.ENTITA → foglio Entita), firmatario capofila (decisione H) e
-  // head dei dipartimenti dei servizi (decisione A). Solo lettura: i dati li gestisce l'amministratore.
-  function stepStudio(draft) {
-    var ids = Object.keys(draft.servizi || {});
-    if (!draft.pillar || !ids.length) return prerequisito('Scegli prima almeno un servizio.', 3, 'Vai a Servizi');
-    var box = el('div', { class: 'pillar-box', id: 'studioBox' }, [el('p', { class: 'hint', text: 'Caricamento…' })]);
-    Promise.all([serviziPillar(draft.pillar.nome), api('studio.dati')]).then(function (rs) {
-      var bad = rs.filter(function (r) { return !r.ok; })[0];
-      if (bad) { box.replaceChildren(el('p', { class: 'msg', role: 'alert', text: errText(bad.error) })); return; }
-      var sv = rs[0].data.servizi.filter(function (s) { return ids.indexOf(s.id) >= 0; });
-      var st = rs[1].data;
-      var ents = [];
-      sv.forEach(function (s) { if (ents.indexOf(s.entita) < 0) ents.push(s.entita); });
-      var parts = [el('p', { class: 'hint', text: 'Dati che compaiono in intestazione e in firma. Li gestisce l\'amministratore (foglio Entita del Registro).' })];
-      if (ents.length > 1) parts.push(el('p', { class: 'avviso', text: 'Servizi di ' + ents.join(' e ') +
-        ': alla conferma si generano ' + ents.length + ' preventivi collegati, ciascuno con la propria carta intestata.' }));
-      ents.forEach(function (en) {
-        var e = st.entita.filter(function (x) { return x.ENTITA === en; })[0];
-        var rows = e ? [['Ragione sociale', e.RAGIONE_SOCIALE], ['Sede legale', e.SEDE_LEGALE], ['Sedi', e.SEDI],
-          ['P.IVA', e.PIVA], ['C.F.', e.CF], ['PEC', e.PEC], ['Telefono', e.TELEFONO], ['E-mail', e.EMAIL], ['Sito', e.SITO]]
-          .filter(function (x) { return x[1]; }) : [];
-        var card = el('div', { class: 'ent-card', 'data-entita': en }, [el('h2', { text: en + ' – ' + sv.filter(function (s) { return s.entita === en; }).length + ' servizi' }),
-          el('dl', { class: 'dati' }, [].concat.apply([], rows.map(function (x) { return [el('dt', { text: x[0] }), el('dd', { text: x[1] })]; })))]);
-        var manca = !e ? ['tutti i dati'] : e.mancanti;
-        if (manca.length) card.appendChild(el('p', { class: 'avviso', text: 'Dati incompleti (' + manca.join(', ') +
-          '): il preventivo non si può confermare finché l\'amministratore non li completa nel foglio Entita.' }));
-        parts.push(card);
+  // ------------------------------------------------------------------ pagina unica del preventivo (decisioni V7–V15)
+  var PASSI = { pillar: 0, cliente: 1, ambito: 2, servizi: 3, preventivo: 4, studio: 4, note: 4 };
+  var CAMPI_CLIENTE = [['denominazione', 'Ragione sociale / nome'], ['indirizzo', 'Indirizzo'], ['cap', 'CAP'], ['citta', 'Comune'],
+    ['provincia', 'Provincia'], ['paese', 'Paese'], ['piva', 'Partita IVA'], ['cf', 'Codice fiscale'], ['email', 'E-mail'], ['telefono', 'Telefono']];
+
+  function stepPreventivo(draft) {
+    if (!draft.pillar || !draft.pillar.nome) return prerequisito('Scegli prima il pillar del preventivo.', 0, 'Vai a Pillar');
+    var sola = !modificabileDraft(draft);
+    var box = el('div', { class: 'pagina', id: 'paginaBox' }, [el('p', { class: 'hint', text: 'Caricamento…' })]);
+    var idc = draft.cliente && draft.cliente.id;
+    Promise.all([serviziPillar(draft.pillar.nome), api('studio.dati'), idc ? api('clienti.get', { id: idc }) : Promise.resolve({ ok: true, data: null })])
+      .then(function (rs) {
+        var bad = rs.filter(function (r) { return !r.ok; })[0];
+        if (bad && bad.error !== 'NOT_FOUND') { box.replaceChildren(el('p', { class: 'msg', role: 'alert', text: errText(bad.error) })); return; }
+        if (rs[0].ok === false) { box.replaceChildren.apply(box, prerequisito('Il pillar scelto non è più disponibile.', 0, 'Vai a Pillar')); return; }
+        costruisci(rs[0].data, rs[1].data, rs[2].ok ? rs[2].data : null);
       });
-      var cap = st.capofila;
-      parts.push(el('h2', { text: 'Firme' }));
-      parts.push(el('dl', { class: 'dati' }, [
-        el('dt', { text: 'Firma per lo Studio' }), el('dd', { text: (cap.head || 'head non indicato') + (cap.dipNome ? ' – head ' + cap.dipNome : '') + ' (capofila: dipartimento di chi crea il preventivo)' }),
-        el('dt', { text: 'Referenti dei servizi' }), el('dd', {}, uniqBy(sv, 'dip').map(function (s) {
-          return el('div', { text: s.head + ' – ' + (s.dipNome || s.dip) });
-        }))]));
-      box.replaceChildren.apply(box, parts);
-    });
     return [box];
-  }
 
-  function uniqBy(list, k) { var seen = {}; return list.filter(function (x) { if (seen[x[k]]) return false; seen[x[k]] = true; return true; }); }
+    function costruisci(data, studio, cli) {
+      state.aliquote = studio.aliquote;
+      var d = loadDraft(), m = d.meta || {};
+      var fs = el('fieldset', { class: 'pagina-campi', disabled: sola ? 'disabled' : null });
+      var riep = el('div', { class: 'card riep-card', id: 'riepilogo' });
+      var esito = el('div', { id: 'esito' });
+      var docs = el('div', { id: 'documenti' });
+      var aggiornaTotali = function () { totali(); };
+      var ui = serviziUI(data, box, { modo: 'fisarmonica', onChange: aggiornaTotali });
+      var byId = ui.byId;
+      var upd = function (fn) { var x = loadDraft(); fn(x); saveDraft(x); };
+      var input = function (id, label, val, onInput, attrs) {
+        var a = Object.assign({ id: id, value: val || '', on: { input: function () { onInput(inp.value); } } }, attrs || {});
+        var inp = el('input', a);
+        return el('div', { class: 'campo' }, [el('label', { for: id, text: label }), inp]);
+      };
 
-  // ------------------------------------------------------------------ passo Verifica ed esporta
-  var PASSI = { pillar: 0, cliente: 1, ambito: 2, servizi: 3, note: 4, studio: 5 };
+      // --- cliente (dati correggibili sul preventivo, V10)
+      var cardCli = el('div', { class: 'card sez', id: 'sezCliente' }, [el('div', { class: 'sez-tit' }, [el('h2', { text: 'Cliente' }),
+        sola ? el('span', {}) : el('button', { type: 'button', class: 'link', text: 'Cambia cliente', on: { click: function () { setStep(1); } } })])]);
+      if (!cli) {
+        cardCli.appendChild(el('p', { class: 'avviso', text: idc ? 'Il cliente scelto non è più in anagrafica.' : 'Nessun cliente scelto.' }));
+        if (!sola) cardCli.appendChild(el('button', { type: 'button', class: 'primary', text: 'Scegli il cliente', on: { click: function () { setStep(1); } } }));
+      } else {
+        var base = { denominazione: cli.denominazione, indirizzo: cli.indirizzo, cap: cli.cap, citta: cli.citta, provincia: cli.provincia,
+          paese: cli.paese, piva: cli.piva, cf: cli.cf, email: cli.email, telefono: cli.telefono };
+        var ov = (d.cliente && d.cliente.dati) || {};
+        var griglia = el('div', { class: 'griglia-cli' }, CAMPI_CLIENTE.map(function (f) {
+          var val = Object.prototype.hasOwnProperty.call(ov, f[0]) ? ov[f[0]] : base[f[0]];
+          return input('cli-' + f[0], f[1], val, function (v) {
+            upd(function (x) {
+              x.cliente = x.cliente || { id: idc };
+              x.cliente.dati = x.cliente.dati || {};
+              if (v === (base[f[0]] || '')) delete x.cliente.dati[f[0]]; else x.cliente.dati[f[0]] = v;
+            });
+          }, { maxlength: '200', class: f[0] === 'denominazione' ? 'lungo' : null });
+        }));
+        cardCli.appendChild(griglia);
+        cardCli.appendChild(el('p', { class: 'nota', text: 'Le correzioni valgono solo per questo preventivo: l\'anagrafica clienti non cambia.' }));
+        if (cli.referenti.length) {
+          var sel = el('select', { id: 'clienteReferente', on: { change: function () { upd(function (x) { x.referente = sel.value; }); } } },
+            [el('option', { value: '', text: '— nessun referente —' })].concat(cli.referenti.map(function (r) {
+              return el('option', { value: r.id, text: [r.cognome, r.nome].filter(Boolean).join(' ') + (r.email ? ' · ' + r.email : '') });
+            })));
+          sel.value = d.referente || '';
+          cardCli.appendChild(el('div', { class: 'campo' }, [el('label', { for: 'clienteReferente', text: 'Alla cortese attenzione di' }), sel]));
+        }
+      }
 
-  /** Bozza da inviare: solo i campi del preventivo (niente passo corrente, niente stato di conferma). */
-  function bozzaDaInviare(d) {
-    return { pillar: d.pillar, cliente: d.cliente, referente: d.referente || '', ambiti: d.ambiti, servizi: d.servizi, note: d.note || '' };
-  }
+      // --- dati documento
+      var ogDefault = 'Proposta di servizi professionali – ' + d.pillar.nome;
+      var cardDoc = el('div', { class: 'card sez', id: 'sezDocumento' }, [el('div', { class: 'sez-tit' }, [el('h2', { text: 'Dati documento' })]),
+        el('dl', { class: 'dati' }, [
+          el('dt', { text: 'Numero' }), el('dd', { text: m.numero ? m.numero + (Number(m.rev) > 1 ? ' Rev ' + m.rev : '') : 'assegnato all\'emissione' }),
+          el('dt', { text: 'Data emissione' }), el('dd', { text: m.emessoIl ? m.emessoIl.split('-').reverse().join('/') : '—' }),
+          el('dt', { text: 'Stato' }), el('dd', {}, [badgeStato(m.stato || 'Bozza')]),
+          el('dt', { text: 'Pillar' }), el('dd', {}, [d.pillar.nome + ' ', sola ? '' : el('button', { type: 'button', class: 'link', text: 'cambia', on: { click: function () { setStep(0); } } })])]),
+        input('oggetto', 'Oggetto (nel PDF)', d.oggetto, function (v) { upd(function (x) { x.oggetto = v; }); }, { maxlength: '200', placeholder: ogDefault }),
+        input('oggettoInterno', 'Oggetto interno (non nel PDF)', d.oggettoInterno, function (v) { upd(function (x) { x.oggettoInterno = v; }); },
+          { maxlength: '200', placeholder: 'Facoltativo, per ritrovarlo nell\'elenco' })]);
 
-  function nuovoId() {
-    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
-    var a = new Uint8Array(16); crypto.getRandomValues(a);
-    return Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+      // --- Studio: carta intestata, firma, pagamento (V12)
+      var ents = [];
+      Object.keys(d.servizi || {}).forEach(function (id) { var s = byId[id]; if (s && ents.indexOf(s.entita) < 0) ents.push(s.entita); });
+      var cardStudio = el('div', { class: 'card sez', id: 'sezStudio' }, [el('div', { class: 'sez-tit' }, [el('h2', { text: 'Studio' })])]);
+      if (!ents.length) cardStudio.appendChild(el('p', { class: 'hint', text: 'Scegli i servizi: l\'entità che emette dipende dai servizi.' }));
+      if (ents.length > 1) cardStudio.appendChild(el('p', { class: 'avviso', text: 'Servizi di ' + ents.join(' e ') + ': all\'emissione si generano ' + ents.length + ' preventivi collegati.' }));
+      ents.forEach(function (en) {
+        var e = studio.entita.filter(function (x) { return x.ENTITA === en; })[0] || { ENTITA: en, mancanti: ['tutti i dati'] };
+        var pg = (d.pagamento && d.pagamento[en]) || {};
+        var bloc = el('div', { class: 'ent-card', 'data-entita': en }, [el('strong', { text: e.RAGIONE_SOCIALE || en }),
+          el('span', { class: 'nota', text: [e.SEDE_LEGALE, e.PIVA ? 'P.IVA ' + e.PIVA : ''].filter(Boolean).join(' · ') })]);
+        if (e.mancanti && e.mancanti.length) bloc.appendChild(el('p', { class: 'avviso', text: 'Dati incompleti (' + e.mancanti.join(', ') + '): l\'emissione è bloccata finché l\'amministratore non li completa.' }));
+        var setPag = function (k) { return function (v) { upd(function (x) { x.pagamento = x.pagamento || {}; x.pagamento[en] = x.pagamento[en] || {}; x.pagamento[en][k] = v; }); }; };
+        bloc.appendChild(input('pag-' + en.replace(/\W/g, ''), 'Modalità di pagamento', pg.testo !== undefined ? pg.testo : e.PAGAMENTO, setPag('testo'), { maxlength: '300' }));
+        bloc.appendChild(input('iban-' + en.replace(/\W/g, ''), 'IBAN', pg.iban !== undefined ? pg.iban : e.IBAN, setPag('iban'), { maxlength: '40' }));
+        cardStudio.appendChild(bloc);
+      });
+      var cap = studio.capofila || {};
+      cardStudio.appendChild(el('p', { class: 'nota', text: 'Firma per lo Studio: ' + (cap.head || 'head non indicato') + (cap.dipNome ? ' (' + cap.dipNome + ')' : '') }));
+
+      // --- servizi a fisarmonica
+      var sel2 = Object.keys(d.servizi || {});
+      var tolti = sel2.filter(function (id) { return !byId[id]; });
+      var lista = data.servizi.filter(function (s) { return sel2.indexOf(s.id) >= 0; });
+      var sezSrv = el('div', { class: 'card sez', id: 'sezServizi' }, [el('div', { class: 'sez-tit' }, [el('h2', { text: 'Servizi (' + lista.length + ')' }),
+        sola ? el('span', {}) : el('button', { type: 'button', class: 'link', text: 'Aggiungi o togli servizi', on: { click: function () { setStep(3); } } })])]);
+      if (tolti.length) sezSrv.appendChild(el('p', { class: 'avviso', text: 'Servizi non più nel catalogo pubblicato: ' + tolti.join(', ') + '. Toglili dal passo Servizi.' }));
+      if (!lista.length) sezSrv.appendChild(el('p', { class: 'hint', text: 'Nessun servizio scelto.' }));
+      lista.forEach(function (s) { sezSrv.appendChild(ui.card(s)); });
+
+      // --- note
+      var sezNote = el('div', { class: 'card sez', id: 'sezNote' }, [el('div', { class: 'sez-tit' }, [el('h2', { text: 'Note' })]),
+        el('p', { class: 'hint', text: 'Compaiono nel PDF: validità dell\'offerta, tempi, condizioni particolari.' }), editorNote(d, sola)]);
+
+      // campi disabilitati in sola lettura; il riepilogo con le azioni (Duplica, stato…) resta fuori dal fieldset
+      fs.appendChild(el('div', { class: 'tre-col' }, [cardCli, cardDoc, cardStudio]));
+      var fs2 = el('fieldset', { class: 'pagina-campi', disabled: sola ? 'disabled' : null }, [sezSrv, sezNote]);
+      box.replaceChildren(fs, el('div', { class: 'due-col' }, [el('div', { class: 'col-princ' }, [fs2]), el('div', { class: 'col-lat' }, [riep])]),
+        esito, docs, storicoSez());
+      totali();
+      if (m.numero) mostraArchiviati();
+      // dopo ogni salvataggio: azioni aggiornate (es. "Emetti Rev N" appena il preventivo emesso viene modificato)
+      state.onSalvato = function () {
+        var mm = loadDraft().meta || {};
+        if (mm.daRiemettere && !document.querySelector('.wiz-tit .b-riem')) {
+          var tit = document.querySelector('.wiz-tit');
+          if (tit) tit.appendChild(el('span', { class: 'badge b-warn b-riem', text: 'modifiche da emettere' }));
+        }
+        totali();
+      };
+
+      // --- riepilogo con azioni
+      function totali() {
+        var x = loadDraft(), t = calcolaTotali(x, byId, studio.aliquote || { cpa: 4, iva: 22, cpaEntita: ['SLB'] });
+        var riga = function (lab, val, cls) { return el('div', { class: 'r-riga' + (cls ? ' ' + cls : '') }, [el('span', { text: lab }), el('span', { class: 'imp', text: val })]); };
+        var sc = el('input', { type: 'number', id: 'scontoTotale', min: '0', max: '100', step: '0.5', value: x.scontoTotale || '', disabled: sola ? 'disabled' : null,
+          on: { input: function () { upd(function (y) { y.scontoTotale = sc.value; }); totali(); } } });
+        var corpo = [el('h2', { text: 'Riepilogo' }),
+          riga('Totale servizi', fmtRange(t.tot.subMin, t.tot.subMax)),
+          el('div', { class: 'r-riga' }, [el('label', { for: 'scontoTotale', text: 'Sconto sul totale %' }), sc]),
+          riga('Imponibile', fmtRange(t.tot.impMin, t.tot.impMax))];
+        t.docs.forEach(function (dd) {
+          if (dd.cpa) corpo.push(riga('CPA ' + NUM.format(dd.cpa) + '%' + (t.docs.length > 1 ? ' (' + dd.entita + ')' : ''), fmtRange(dd.cpaMin, dd.cpaMax)));
+        });
+        corpo.push(riga('IVA ' + NUM.format((studio.aliquote || {}).iva || 22) + '%', fmtRange(t.tot.ivaMin, t.tot.ivaMax)));
+        corpo.push(riga('Totale', fmtRange(t.tot.totMin, t.tot.totMax), 'grande'));
+        if (t.daCompletare) corpo.push(el('p', { class: 'avviso', text: t.daCompletare + (t.daCompletare === 1 ? ' servizio senza importo valido.' : ' servizi senza importo valido.') }));
+        corpo.push(el('p', { class: 'nota', text: 'Anteprima dei totali: all\'emissione il server ricontrolla e ricalcola.' }));
+        corpo.push(azioni());
+        riep.replaceChildren.apply(riep, corpo);
+      }
+
+      function azioni() {
+        var m = loadDraft().meta || {};
+        var msg = el('p', { class: 'msg', role: 'alert', id: 'azioniMsg' });
+        var bt = [];
+        var mk = function (txt, id, cls, fn) { var b = el('button', { type: 'button', id: id, class: cls || '', text: txt }); b.addEventListener('click', function () { busy(b, msg, fn); }); return b; };
+        if (!sola) {
+          bt.push(mk('Anteprima PDF', 'btnAnteprima', '', anteprima));
+          if (!m.numero || m.daRiemettere) bt.push(mk(m.numero ? 'Emetti Rev ' + (Number(m.rev) + 1) : 'Emetti preventivo', 'btnEmetti', 'primary', emetti));
+        }
+        if (m.stato === 'Da approvare' && !m.bloccatoDa) {
+          bt.push(mk('Approvato dal cliente', 'btnApprovato', 'ok-btn', function () { return cambiaStato('Approvato'); }));
+          bt.push(mk('Rifiutato', 'btnRifiutato', 'ko-btn', function () { return cambiaStato('Rifiutato'); }));
+        }
+        if (d.id) bt.push(mk('Duplica', 'btnDuplica', '', function () {
+          return salvaOra().then(function () { return api('preventivo.duplica', { id: d.id }); }).then(function (r) {
+            if (!r.ok) { msg.textContent = errText(r.error); return; }
+            var cur = loadDraft();
+            var pr = cur.id && modificabileDraft(cur) ? api('preventivo.rilascia', { id: cur.id }) : Promise.resolve();
+            return pr.then(function () { return apriPreventivo(r.data.id); });
+          });
+        }));
+        if (d.id && !m.bloccatoDa && (m.stato !== 'Approvato' || (state.user && state.user.profilo === 'admin'))) bt.push(mk('Elimina', 'btnElimina', 'link-danger', function () {
+          if (!window.confirm('Sei sicuro di voler eliminare questo preventivo? Non sarà più visibile nell\'elenco.')) return Promise.resolve();
+          return api('preventivo.elimina', { id: d.id }).then(function (r) {
+            if (!r.ok) { msg.textContent = errText(r.error); return; }
+            localStorage.removeItem(DRAFT_KEY); sync.ultimo = '';
+            go('lista');
+          });
+        }));
+        return el('div', { class: 'azioni-prev' }, [el('div', { class: 'az-btn' }, bt), msg]);
+      }
+
+      function mostraEsito(v, titolo) {
+        if (v.errori && v.errori.length) {
+          esito.replaceChildren(el('div', { class: 'card' }, [el('p', { class: 'avviso', id: 'verificaEsito', text: titolo }),
+            el('ul', { class: 'errori', id: 'verificaErrori' }, v.errori.map(function (e) {
+              return el('li', {}, [el('span', { text: e.msg }), ' ',
+                PASSI[e.passo] !== undefined && PASSI[e.passo] !== 4 ? el('button', { type: 'button', class: 'link', text: 'Vai al passo', on: { click: function () { setStep(PASSI[e.passo]); } } }) : ''
+              ]);
+            }))]));
+          esito.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return false;
+        }
+        esito.replaceChildren();
+        return true;
+      }
+
+      function anteprima() {
+        return salvaOra().then(function (ok) {
+          if (!ok) return;
+          return api('preventivo.anteprima', { id: loadDraft().id }).then(function (r) {
+            if (!r.ok) { esito.replaceChildren(el('p', { class: 'msg', role: 'alert', text: errText(r.error) })); return; }
+            if (!mostraEsito(r.data, 'Prima di emettere correggi questi punti:')) return;
+            docs.replaceChildren.apply(docs, r.data.documenti.map(function (x) { return documentoView(x, false); }));
+            docs.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+        });
+      }
+
+      function emetti() {
+        var ver = loadDraft().meta || {};
+        if (!window.confirm(ver.numero ? 'Emettere la revisione ' + (Number(ver.rev) + 1) + ' del preventivo ' + ver.numero + '?'
+          : 'Emettere il preventivo? Verrà assegnato il numero e archiviato il PDF.')) return Promise.resolve();
+        return salvaOra().then(function (ok) {
+          if (!ok) return;
+          var x = loadDraft();
+          return api('preventivo.emetti', { id: x.id, versione: x.versione }).then(function (r) {
+            if (!r.ok) { esito.replaceChildren(el('p', { class: 'msg', role: 'alert', text: errText(r.error) })); return; }
+            if (!r.data.emesso) { mostraEsito(r.data, 'Il preventivo non è stato emesso: correggi questi punti.'); return; }
+            var y = loadDraft();
+            y.meta = metaDa(r.data);
+            saveDraft(y, true);
+            state.documenti = r.data.documenti;
+            render();
+          });
+        });
+      }
+
+      function cambiaStato(nuovo) {
+        var motivo = '';
+        if (!window.confirm('Segnare il preventivo come "' + nuovo + '"? Dopo non sarà più modificabile.')) return Promise.resolve();
+        if (nuovo === 'Rifiutato') motivo = window.prompt('Motivo del rifiuto (facoltativo):', '') || '';
+        var x = loadDraft();
+        var pr = x.id && modificabileDraft(x) ? salvaOra() : Promise.resolve();
+        return pr.then(function () { return api('preventivo.stato', { id: x.id, stato: nuovo, motivo: motivo }); }).then(function (r) {
+          if (!r.ok) { esito.replaceChildren(el('p', { class: 'msg', role: 'alert', text: errText(r.error) })); return; }
+          var y = loadDraft(); y.meta = metaDa(r.data); saveDraft(y, true);
+          render();
+        });
+      }
+
+      function mostraArchiviati() {
+        var pr = state.documenti && state.documenti.length ? Promise.resolve({ ok: true, data: { documenti: state.documenti } })
+          : api('preventivo.documenti', { id: d.id });
+        pr.then(function (r) {
+          if (!r.ok) return;
+          state.documenti = r.data.documenti;
+          docs.replaceChildren.apply(docs, [el('h2', { class: 'sez-h', text: 'Documenti emessi' })].concat(r.data.documenti.map(function (x) { return documentoView(x, true); })));
+        });
+      }
+
+      function storicoSez() {
+        var body = el('div', { class: 'storico-body' }, [el('p', { class: 'hint', text: 'Caricamento…' })]);
+        var det = el('details', { class: 'card storico', id: 'storico' }, [el('summary', { text: 'Storico delle modifiche' }), body]);
+        det.addEventListener('toggle', function () {
+          if (!det.open || !d.id) { if (!d.id) body.replaceChildren(el('p', { class: 'hint', text: 'Il preventivo non è ancora salvato.' })); return; }
+          api('preventivo.storico', { id: d.id }).then(function (r) {
+            if (!r.ok) { body.replaceChildren(el('p', { class: 'msg', text: errText(r.error) })); return; }
+            var rows = r.data.righe.slice().reverse();
+            body.replaceChildren(el('div', { class: 'tab-wrap' }, [el('table', { class: 'tab-storico' }, [
+              el('thead', {}, [el('tr', {}, ['Quando', 'Chi', 'Azione', 'Campo', 'Prima', 'Dopo'].map(function (h) { return el('th', { text: h }); }))]),
+              el('tbody', {}, rows.map(function (x) {
+                return el('tr', {}, [x.ts, x.utente, x.azione + (x.rev ? ' (Rev ' + x.rev + ')' : ''), x.campo, x.prima, x.dopo].map(function (v) { return el('td', { text: v || '' }); }));
+              }))])]));
+          });
+        });
+        return det;
+      }
+    }
   }
 
   /** Riquadro di un documento: anteprima A4 (iframe) + azioni. */
@@ -667,7 +1110,7 @@
       var msg = el('span', { class: 'status' });
       var dl = el('button', { type: 'button', text: 'Copia d\'archivio (Drive)', on: { click: function () {
         busy(dl, msg, function () {
-          return api('preventivo.pdf', { numero: doc.numero }).then(function (r) {
+          return api('preventivo.pdf', { id: loadDraft().id, numero: doc.numero }).then(function (r) {
             if (!r.ok) { msg.textContent = errText(r.error); return; }
             var bin = atob(r.data.base64), a = new Uint8Array(bin.length);
             for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
@@ -684,79 +1127,6 @@
       el('div', { class: 'doc-head' }, [el('h2', { text: (doc.numero ? doc.numero + ' · ' : 'Anteprima · ') + doc.entita }),
         el('div', { class: 'inline-actions' }, az)]),
       frame]);
-  }
-
-  function stepVerifica(draft) {
-    var box = el('div', { class: 'pillar-box', id: 'verificaBox' }, [el('p', { class: 'hint', text: 'Verifica in corso…' })]);
-    if (draft.confermato) { confermatoView(draft, box); return [box]; }
-    api('preventivo.verifica', { draft: bozzaDaInviare(draft) }).then(function (r) {
-      if (!r.ok) { box.replaceChildren(el('p', { class: 'msg', role: 'alert', text: errText(r.error) })); return; }
-      var v = r.data, parts = [];
-      if (v.errori.length) {
-        parts.push(el('p', { class: 'avviso', id: 'verificaEsito', text: 'Il preventivo non è ancora completo: correggi i punti seguenti.' }));
-        parts.push(el('ul', { class: 'errori', id: 'verificaErrori' }, v.errori.map(function (e) {
-          return el('li', {}, [el('span', { text: e.msg }), ' ', el('button', { type: 'button', class: 'link', text: 'Vai al passo',
-            on: { click: function () { setStep(PASSI[e.passo] || 0); } } })]);
-        })));
-        box.replaceChildren.apply(box, parts);
-        return;
-      }
-      parts.push(el('p', { class: 'ok', id: 'verificaEsito', text: 'Tutto a posto. Controlla l\'anteprima e conferma: il numero di preventivo si assegna alla conferma.' }));
-      if (v.avvisi.length) parts.push(el('ul', { class: 'errori' }, v.avvisi.map(function (a) { return el('li', { text: a }); })));
-      parts.push(el('div', { class: 'riepilogo statico' }, [
-        el('div', { class: 'r-voce' }, [el('span', { class: 'r-lab', text: 'Documenti' }), el('span', { class: 'r-val', text: String(v.documenti.length) })]),
-        el('div', { class: 'r-voce' }, [el('span', { class: 'r-lab', text: 'Totale' }), el('span', { class: 'r-val', text: fmtRange(v.totali.min, v.totali.max) })]),
-        el('span', { class: 'r-nota', text: 'Importi ricalcolati dal server, IVA esclusa.' })]));
-      var msg = el('p', { class: 'msg', role: 'alert' });
-      var conferma = el('button', { type: 'button', class: 'primary', id: 'btnConferma', text: 'Conferma e assegna il numero',
-        on: { click: function () {
-          if (!window.confirm('Confermi il preventivo? Verrà assegnato il numero e archiviato: dopo non si modifica più.')) return;
-          var d = loadDraft();
-          d.submissionId = d.submissionId || nuovoId();
-          saveDraft(d);
-          busy(conferma, msg, function () {
-            return api('preventivo.conferma', { draft: bozzaDaInviare(d), submissionId: d.submissionId }).then(function (c) {
-              if (!c.ok) { msg.textContent = errText(c.error); return; }
-              if (!c.data.confermato) { render(); return; }      // nel frattempo qualcosa è cambiato: si rifà la verifica
-              var d2 = loadDraft();
-              d2.confermato = { numeri: c.data.documenti.map(function (x) { return x.numero; }) };
-              saveDraft(d2);
-              state.documenti = c.data.documenti;
-              render();
-            });
-          });
-        } } });
-      parts.push(el('div', { class: 'inline-actions' }, [conferma]), msg);
-      v.documenti.forEach(function (doc) { parts.push(documentoView(doc, false)); });
-      box.replaceChildren.apply(box, parts);
-    });
-    return [box];
-  }
-
-  function confermatoView(draft, box) {
-    var numeri = draft.confermato.numeri;
-    var nuovo = el('button', { type: 'button', id: 'btnNuovo', text: 'Nuovo preventivo', on: { click: function () {
-      if (!window.confirm('Iniziare un nuovo preventivo? Quello confermato resta nel registro e su Drive.')) return;
-      saveDraft({ step: 0 });
-      state.documenti = null; state.cliente.dettaglio = null; state.cliente.q = '';
-      render();
-    } } });
-    var head = [el('p', { class: 'ok', id: 'verificaEsito', text: (numeri.length > 1 ? 'Preventivi confermati: ' : 'Preventivo confermato: ') + numeri.join(', ') +
-      '. Salva il PDF da ciascun documento («Salva PDF / Stampa» → destinazione «Salva come PDF»).' }),
-      el('div', { class: 'inline-actions' }, [nuovo])];
-    var docs = state.documenti && state.documenti.length === numeri.length ? Promise.resolve(state.documenti)
-      : Promise.all(numeri.map(function (n) { return api('preventivo.documento', { numero: n }); })).then(function (rs) {
-        var bad = rs.filter(function (r) { return !r.ok; })[0];
-        if (bad) throw bad.error;
-        return rs.map(function (r) { return r.data; });
-      });
-    box.replaceChildren.apply(box, head.concat([el('p', { class: 'hint', text: 'Caricamento dei documenti…' })]));
-    docs.then(function (list) {
-      state.documenti = list;
-      box.replaceChildren.apply(box, head.concat(list.map(function (d) { return documentoView(d, true); })));
-    }, function (code) {
-      box.replaceChildren.apply(box, head.concat([el('p', { class: 'msg', role: 'alert', text: errText(code) })]));
-    });
   }
 
   // ------------------------------------------------------------------ passo Cliente
@@ -867,8 +1237,7 @@
     return [box, el('div', { class: 'inline-actions' }, [cambia])];
   }
 
-  var STEP_VIEWS = { pillar: stepPillar, cliente: stepCliente, ambito: stepAmbito, servizi: stepServizi, note: stepNote,
-    studio: stepStudio, verifica: stepVerifica };
+  var STEP_VIEWS = { pillar: stepPillar, cliente: stepCliente, ambito: stepAmbito, servizi: stepServizi, preventivo: stepPreventivo };
 
   function setStep(i) {
     var d = loadDraft();
@@ -918,7 +1287,9 @@
   };
 
   document.getElementById('btnLogout').addEventListener('click', function () {
-    api('auth.logout').then(function () { setToken(null); state.user = null; state.cliente.dettaglio = null; state.pillar.data = null; state.catalogo.data = null; state.documenti = null; go('login'); });
+    var d = loadDraft();
+    (d.id && modificabileDraft(d) ? salvaOra().then(function () { return api('preventivo.rilascia', { id: d.id }); }) : Promise.resolve())
+      .then(function () { return api('auth.logout'); }).then(function () { setToken(null); state.user = null; state.cliente.dettaglio = null; state.pillar.data = null; state.catalogo.data = null; state.documenti = null; go('login'); });
   });
   document.getElementById('vWeb').textContent = WEB_VERSION;
 
