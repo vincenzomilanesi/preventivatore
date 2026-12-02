@@ -107,6 +107,10 @@ function setupStructure_() {
   PARAMETRI_DEFAULT.forEach(function (r) {
     if (have.indexOf(r[0]) < 0) { par.appendRow(r); out.push('+ parametro ' + r[0]); }
   });
+  if (!readTable_('Entita').some(function (e) { return e.ENTITA; })) {
+    writeTable_('Entita', ENTITA_PROPOSTA);
+    out.push('+ Entita: proposta di dati dal sito (SLB) e riga BPCF Srl da completare – VERIFICARE CON LO STUDIO');
+  }
   var cnt = sheet_('Contatori');
   var key = 'PRV-' + new Date().getFullYear();
   if (rowsToObjects_(cnt.getDataRange().getValues()).every(function (r) { return r.CHIAVE !== key; })) {
@@ -214,6 +218,10 @@ function verifyConfig_() {
   } catch (e) {
     chk(false, '', 'CATALOGO_FOLDER_ID non valido: eseguire Inizializza struttura');
   }
+  readTable_('Entita').filter(function (e) { return e.ENTITA; }).forEach(function (e) {
+    var m = ENTITA_OBBLIGATORI.filter(function (k) { return !String(e[k] || '').trim(); });
+    lines.push((m.length ? '⚠ ' : '✔ ') + 'Entità ' + e.ENTITA + (m.length ? ': mancano ' + m.join(', ') + ' (preventivi bloccati)' : ''));
+  });
   var ver = param_('versione_catalogo');
   lines.push(ver ? 'ℹ Catalogo pubblicato: versione ' + ver : 'ℹ Catalogo non ancora pubblicato (menu "Verifica e pubblica catalogo")');
   var users = rowsToObjects_(sheet_('Utenti').getDataRange().getValues())

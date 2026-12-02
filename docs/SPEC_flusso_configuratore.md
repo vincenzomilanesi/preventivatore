@@ -194,6 +194,37 @@ attività (testo, quando, condizione, quantità standard, unità, ore min/max, r
 
 Identità grafica: `docs/brand.md` (bordeaux `#7d1934`, blu notte `#222838`, Manrope self-hosted, logo SVG, favicon).
 
+## 5sexies. Note, Dati Studio, Verifica ed esporta, PDF (02/12/2026, v0.7.0)
+
+**Note**: editor con G / C / S / elenco; incolla solo testo; contatore 1000 caratteri visibili. HTML ripulito nel
+browser e di nuovo sul server (`sanitizeNote_`: b, i, u, ul, li, br, p senza attributi; strong→b, em→i, div→p).
+
+**Dati Studio** (sola lettura): carta intestata dell'entità di ciascun servizio (foglio `Entita`), avviso se servono
+preventivi collegati (decisione F), firma del capofila = head del dipartimento dell'utente (H), referenti = head dei
+dipartimenti dei servizi (A). Entita precompilato dal setup con i dati pubblici del sito per **SLB** (da verificare);
+**BPCF Srl** solo nome: senza SEDE_LEGALE e PIVA i preventivi BPCF non si confermano.
+
+**Verifica ed esporta**: `preventivo.verifica` ricontrolla la bozza (pillar e servizi pubblicati, modalità ammesse,
+attività opzionali reali, importi ≥ 0 e ≤ 10 M, ore max ≥ min, cliente e referente esistenti, note ≤ 1000, entità
+complete), ricalcola i totali e restituisce errori con il passo da correggere oppure l'anteprima "BOZZA".
+`preventivo.conferma` (idempotente su submissionId, LockService): numero `PRV-AAAA-NNNN` (contatore in `Contatori`),
+suffissi `-SLB`/`-BPCF` con entità miste, salvataggio in Drive › Preventivi › AAAA di JSON (dati completi), HTML e PDF
+per documento, una riga per documento in `RegistroPreventivi` (COLLEGATO_A incrociato), Log. Dopo la conferma il
+portale blocca i passi; "Nuovo preventivo" azzera la bozza; il documento si riapre da Drive.
+
+**PDF**: un solo modello HTML A4 (`htmlPreventivo_`, stile `DOC_CSS`): intestazione con logo e dati dell'entità,
+destinatario e "alla c.a.", numero e data, oggetto (pillar – ambiti), testo introduttivo, per servizio descrizione,
+attività previste, attività aggiuntive con quantità, non incluso (senza codici interni), condizione economica; riepilogo
+con totale (stima se T&M), nota importi, note, chiusura, firme (Studio + accettazione cliente), referenti, piè di pagina.
+- **PDF ufficiale** = "Salva PDF / Stampa" dall'anteprima nel browser (font Manrope, A4).
+- **Copia d'archivio** su Drive = convertitore HTML→PDF di Apps Script (font Arial): impaginazione **da verificare
+  al primo uso reale** (non simulabile in locale); se la conversione fallisce il preventivo si conferma comunque.
+- Testi del documento in Parametri: `preventivo_oggetto`, `preventivo_intro`, `preventivo_chiusura`, `preventivo_nota_importi`.
+- La CSP del portale ammette lo stile del documento solo tramite hash (`dev/doc_css_hash.mjs`, verificato dai test).
+
+Non ancora fatto: export **Excel**, inserimento cliente nuovo, validità dell'offerta/condizioni di pagamento (testi da
+definire con lo Studio).
+
 ## 6. Prossimi passi (19/11)
 1. Analisi dell'export **Aziende** HubSpot caricato da Vincenzo → struttura del foglio `Clienti` e mappatura colonne.
 2. Dettaglio §5 (campi nuovo cliente, formato CSV import HubSpot).

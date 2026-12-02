@@ -13,7 +13,7 @@
  *   OTP_TTL_MIN           validità codice OTP in minuti (default 10)
  *   SESSION_TTL_MIN       durata sessione in minuti, rinnovata a ogni chiamata (default 240, max 360)
  */
-var APP_VERSION = '0.6.0';
+var APP_VERSION = '0.7.0';
 
 /**
  * Valori ammessi nelle tendine del foglio Utenti (create da "Inizializza / verifica struttura").
@@ -53,8 +53,35 @@ var PARAMETRI_DEFAULT = [
   ['nota_mail_otp', 'Codice di accesso al Preventivatore Bacciardi Partners', 'Oggetto della mail OTP'],
   ['stati_pubblicabili', 'Da validare;Validato', 'Stati dei servizi pubblicati nel portale (separati da ;). ' +
     'Dopo una modifica rilanciare "Verifica e pubblica catalogo"'],
-  ['catalogo_file_id', '', 'File Drive della versione pubblicata (scritto da "Verifica e pubblica catalogo")']
+  ['catalogo_file_id', '', 'File Drive della versione pubblicata (scritto da "Verifica e pubblica catalogo")'],
+  ['preventivo_oggetto', 'Proposta di servizi professionali', 'Titolo del documento di preventivo'],
+  ['preventivo_intro', 'Facendo seguito ai colloqui intercorsi, sottoponiamo alla Vostra attenzione la nostra proposta per i ' +
+    'servizi professionali descritti di seguito.', 'Testo introduttivo del preventivo'],
+  ['preventivo_chiusura', 'Restiamo a disposizione per ogni chiarimento e, in attesa di un Vostro riscontro, porgiamo i ' +
+    'migliori saluti.', 'Testo di chiusura del preventivo (prima delle firme)'],
+  ['preventivo_nota_importi', 'Importi IVA esclusa.', 'Nota sotto il riepilogo economico']
 ];
+
+/**
+ * Proposta per il foglio Entita (carta intestata), presa dalle pagine pubbliche del sito il 02/12/2026
+ * (note legali, contatti). DA VERIFICARE con lo Studio: il setup la scrive solo se Entita è vuoto.
+ * BPCF Srl: nessun dato pubblico → solo il nome; finché mancano sede legale e P.IVA i preventivi BPCF non si confermano.
+ */
+var ENTITA_PROPOSTA = [
+  { ENTITA: 'SLB', RAGIONE_SOCIALE: 'Studio Legale Associato Bacciardi', SEDE_LEGALE: 'Via Lino Liuti 2, 61122 Pesaro (PU)',
+    SEDI: 'Pesaro · Milano · Bologna · Cesena', PIVA: '01207830413', CF: '', PEC: '', TELEFONO: '+39 0721 371139',
+    EMAIL: 'segreteria@bacciardipartners.it', SITO: 'www.bacciardipartners.it', LOGO_URL: '' },
+  { ENTITA: 'BPCF Srl', RAGIONE_SOCIALE: 'BPCF S.r.l.', SEDE_LEGALE: '', SEDI: '', PIVA: '', CF: '', PEC: '', TELEFONO: '',
+    EMAIL: '', SITO: '', LOGO_URL: '' }
+];
+/** Campi dell'entità obbligatori per confermare un preventivo. */
+var ENTITA_OBBLIGATORI = ['RAGIONE_SOCIALE', 'SEDE_LEGALE', 'PIVA'];
+/** Suffisso del numero quando un preventivo si divide per entità (decisione F): PRV-AAAA-NNNN-SLB / -BPCF. */
+var ENTITA_SUFFISSO = { 'SLB': 'SLB', 'BPCF Srl': 'BPCF' };
+
+var NOTE_MAX = 1000;              // caratteri visibili (SPEC §3)
+var NOTE_TAG = ['b', 'i', 'u', 'ul', 'li', 'br', 'p'];
+var IMPORTO_MAX = 10000000;       // controllo di plausibilità degli importi inseriti
 
 /** Fogli scritti come testo semplice (formato @): CAP, P.IVA e ID HubSpot non devono diventare numeri. */
 var TEXT_SHEETS = ['Clienti', 'Referenti', 'Report_import', 'Report_catalogo'];
@@ -143,6 +170,62 @@ var PAESE_ALIAS = {
 };
 
 var DB_CATALOGO_SHEETS = ['SERVIZI', 'ATTIVITA', 'PILLAR', '_LISTE'];
+
+/**
+ * Stile del documento di preventivo (A4). Unica fonte per: anteprima e "Salva PDF" nel browser (iframe) e PDF
+ * archiviato su Drive (convertitore di Apps Script). Solo classi, niente style="" (la CSP del portale ammette
+ * questo blocco tramite hash: se si modifica, rigenerare l'hash con `node dev/doc_css_hash.mjs` e aggiornare
+ * public/_headers; il test e2e lo verifica). Manrope si carica solo nel browser; su Drive si usa Arial.
+ */
+var DOC_CSS = [
+  "@font-face{font-family:'Manrope';font-weight:400;src:url(/assets/fonts/manrope-latin-400-normal.woff2) format('woff2')}",
+  "@font-face{font-family:'Manrope';font-weight:600;src:url(/assets/fonts/manrope-latin-600-normal.woff2) format('woff2')}",
+  "@font-face{font-family:'Manrope';font-weight:700;src:url(/assets/fonts/manrope-latin-700-normal.woff2) format('woff2')}",
+  "@page{size:A4;margin:16mm 16mm 20mm 16mm}",
+  "html{background:#fff}",
+  "@media screen{body{padding:10mm 6mm}}",
+  "body{margin:0;font-family:'Manrope',Arial,Helvetica,sans-serif;font-size:10pt;line-height:1.45;color:#222739}",
+  ".foglio{max-width:178mm;margin:0 auto}",
+  "table{border-collapse:collapse;width:100%}",
+  "td,th{vertical-align:top;text-align:left;padding:0}",
+  ".intest{border-bottom:2px solid #7d1934;margin-bottom:8mm}",
+  ".intest td{padding-bottom:4mm}",
+  ".intest .logo img{height:13mm;width:auto}",
+  ".intest .ent{text-align:right;font-size:8pt;line-height:1.5;color:#5f6272}",
+  ".intest .ent b{color:#222838;font-size:9pt}",
+  ".bozza{border:1px dashed #a4262c;color:#a4262c;text-align:center;font-weight:700;letter-spacing:.08em;padding:2mm;margin-bottom:6mm}",
+  ".testa td{width:50%}",
+  ".testa .dest{font-size:10pt}",
+  ".testa .dest .lab,.testa .num .lab{font-size:8pt;color:#5f6272;text-transform:uppercase;letter-spacing:.06em}",
+  ".testa .num{text-align:right}",
+  ".testa .num .n{font-size:13pt;font-weight:700;color:#7d1934}",
+  "h1{font-size:17pt;font-weight:600;color:#222838;margin:10mm 0 1mm}",
+  ".oggetto{color:#5f6272;margin:0 0 5mm}",
+  "h2{font-size:11.5pt;font-weight:700;color:#7d1934;margin:0 0 1.5mm}",
+  ".srv{margin:0 0 6mm;page-break-inside:avoid}",
+  ".srv .meta{font-size:8.5pt;color:#5f6272;margin:0 0 2mm}",
+  ".srv p{margin:0 0 2mm}",
+  ".srv .lab{font-size:8pt;font-weight:700;color:#222838;text-transform:uppercase;letter-spacing:.06em;margin:3mm 0 1mm}",
+  ".srv ul{margin:0 0 2mm;padding-left:5mm}",
+  ".srv li{margin:0 0 .5mm}",
+  ".srv .econ{background:#f7eef1;border-left:3px solid #7d1934;padding:2mm 3mm;margin-top:2mm}",
+  ".riep{margin:4mm 0 2mm;page-break-inside:avoid}",
+  ".riep th{font-size:8pt;text-transform:uppercase;letter-spacing:.06em;color:#fff;background:#222838;padding:2mm 3mm}",
+  ".riep td{padding:2mm 3mm;border-bottom:1px solid #e2e2e2}",
+  ".riep .imp{text-align:right;white-space:nowrap}",
+  ".riep .tot td{font-weight:700;border-top:2px solid #222838;border-bottom:none;color:#222838}",
+  ".nota-imp{font-size:8.5pt;color:#5f6272;margin:0 0 6mm}",
+  ".note{border:1px solid #e2e2e2;padding:3mm 4mm;margin:0 0 6mm;page-break-inside:avoid}",
+  ".note p{margin:0 0 1.5mm}",
+  ".note ul{margin:0 0 1.5mm;padding-left:5mm}",
+  ".chiusura{margin:6mm 0 8mm}",
+  ".firme{page-break-inside:avoid}",
+  ".firme td{width:50%;padding-right:6mm}",
+  ".firme .ruolo{font-size:8pt;color:#5f6272;text-transform:uppercase;letter-spacing:.06em}",
+  ".firme .linea{border-bottom:1px solid #222739;height:12mm;margin-bottom:1mm}",
+  ".refs{font-size:8.5pt;color:#5f6272;margin-top:6mm}",
+  ".piede{margin-top:10mm;border-top:1px solid #e2e2e2;padding-top:2mm;font-size:7.5pt;color:#5f6272;text-align:center}"
+].join('');
 
 /**
  * Colonne di DB_Catalogo (uguali a scripts/common.py). Le colonne formula si ignorano: il validatore ricalcola.

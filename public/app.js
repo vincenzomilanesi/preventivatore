@@ -1,12 +1,12 @@
 /* Preventivatore Bacciardi Partners – portale (fase 1, "in bianco").
- * JS vanilla, zero build. Macchina a viste: login → otp → home (stepper: Pillar, Cliente, Ambito, Servizi attivi).
+ * JS vanilla, zero build. Macchina a viste: login → otp → home (stepper con i 7 passi del preventivo).
  * Tutte le chiamate passano da api() → POST /api/gas → Apps Script. I totali mostrati sono solo un'anteprima:
  * alla conferma il server ricontrolla e ricalcola tutto.
  */
 (function () {
   'use strict';
 
-  var WEB_VERSION = '0.6.0';
+  var WEB_VERSION = '0.7.0';
   var TOKEN_KEY = 'prv_token';        // sessionStorage: la sessione muore con la scheda
   var DRAFT_KEY = 'prv_draft_v1';     // localStorage: bozza del preventivo in corso
 
@@ -39,6 +39,7 @@
     NETWORK: 'Connessione assente o interrotta.',
     QUERY_INVALID: 'Scrivi almeno 2 lettere o cifre (massimo 80 caratteri).',
     NOT_FOUND: 'Cliente non trovato: potrebbe essere stato modificato. Cercalo di nuovo.',
+    CATALOGO_NON_PUBBLICABILE: 'Catalogo non pubblicabile.',
     PILLAR_NON_DISPONIBILE: 'Il pillar scelto non è più disponibile: scegline un altro.',
     CATALOGO_NON_DISPONIBILE: 'Catalogo dei servizi non disponibile. Contatta l\'amministratore.'
   };
@@ -47,7 +48,7 @@
 
   var state = { view: 'login', email: '', user: null, server: null, step: 0,
     cliente: { q: '', seq: 0, timer: null, dettaglio: null }, pillar: { data: null },
-    catalogo: { pillar: null, data: null } };
+    catalogo: { pillar: null, data: null }, documenti: null };
   var app = document.getElementById('app');
 
   // ------------------------------------------------------------------ util
@@ -140,14 +141,16 @@
   function viewHome() {
     var draft = loadDraft();
     state.step = Math.min(Math.max(Number(draft.step) || 0, 0), STEPS.length - 1);
+    var chiuso = !!draft.confermato;               // preventivo confermato: si vede solo l'ultimo passo
+    if (chiuso) state.step = STEPS.length - 1;
     var s = STEPS[state.step];
     var nav = el('ol', { class: 'stepper' }, STEPS.map(function (st, i) {
       return el('li', { class: i === state.step ? 'current' : (i < state.step ? 'done' : '') }, [
         el('button', { type: 'button', 'aria-current': i === state.step ? 'step' : null, text: (i + 1) + '. ' + st.label,
-          on: { click: function () { setStep(i); } } })
+          disabled: chiuso && i !== state.step ? 'disabled' : null, on: { click: function () { setStep(i); } } })
       ]);
     }));
-    var prev = el('button', { type: 'button', text: '← Indietro', disabled: state.step === 0 ? 'disabled' : null,
+    var prev = el('button', { type: 'button', text: '← Indietro', disabled: state.step === 0 || chiuso ? 'disabled' : null,
       on: { click: function () { setStep(state.step - 1); } } });
     var next = el('button', { type: 'button', class: 'primary', text: 'Avanti →',
       disabled: state.step === STEPS.length - 1 ? 'disabled' : null, on: { click: function () { setStep(state.step + 1); } } });
@@ -517,6 +520,225 @@
     return [box];
   }
 
+  // ------------------------------------------------------------------ passo Note
+  // Editor leggero: grassetto, corsivo, sottolineato, elenco (SPEC §3). Nella bozza: HTML già ripulito (stessi tag
+  // ammessi dal server, che lo ripulisce di nuovo). Limite: NOTE_MAX caratteri visibili.
+  var NOTE_MAX = 1000;
+  var NOTE_TAGS = { B: 'b', STRONG: 'b', I: 'i', EM: 'i', U: 'u', UL: 'ul', LI: 'li', BR: 'br', P: 'p', DIV: 'p' };
+
+  function escText(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+  /** HTML ripulito da un nodo (solo i tag ammessi, senza attributi). */
+  function cleanNote(node) {
+    var out = '';
+    node.childNodes.forEach(function (c) {
+      if (c.nodeType === 3) { out += escText(c.nodeValue); return; }
+      if (c.nodeType !== 1 || c.nodeName === 'SCRIPT' || c.nodeName === 'STYLE') return;
+      var t = NOTE_TAGS[c.nodeName];
+      if (t === 'br') { out += '<br>'; return; }
+      out += t ? '<' + t + '>' + cleanNote(c) + '</' + t + '>' : cleanNote(c);
+    });
+    return out;
+  }
+
+  function noteDaBozza(html) {
+    var doc = new DOMParser().parseFromString('<body>' + (html || '') + '</body>', 'text/html');
+    return cleanNote(doc.body);
+  }
+
+  function stepNote(draft) {
+    var ed = el('div', { class: 'note-editor', id: 'noteEditor', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true',
+      'aria-label': 'Note del preventivo', spellcheck: 'true' });
+    ed.innerHTML = noteDaBozza(draft.note);
+    var cnt = el('p', { class: 'status', id: 'noteContatore', role: 'status' });
+    function cmd(c, label, title) {
+      return el('button', { type: 'button', class: 'tb', title: title, 'aria-label': title, text: label,
+        on: { mousedown: function (e) { e.preventDefault(); }, click: function () { ed.focus(); document.execCommand(c, false, null); salva(); } } });
+    }
+    function salva() {
+      var n = ed.textContent.length;
+      cnt.textContent = n + ' / ' + NOTE_MAX + ' caratteri' + (n > NOTE_MAX ? ' – troppo lungo: accorcia il testo' : '');
+      cnt.className = 'status' + (n > NOTE_MAX ? ' over' : '');
+      var d = loadDraft();
+      var html = cleanNote(ed);
+      d.note = ed.textContent.replace(/[\s ]/g, '') ? html : '';
+      saveDraft(d);
+    }
+    ed.addEventListener('input', salva);
+    ed.addEventListener('paste', function (e) {   // incolla solo testo: niente stili da Word o dal web
+      e.preventDefault();
+      document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain'));
+    });
+    setTimeout(function () { var n = ed.textContent.length; cnt.textContent = n + ' / ' + NOTE_MAX + ' caratteri'; }, 0);
+    return [
+      el('p', { class: 'hint', text: 'Note facoltative che compaiono nel preventivo (condizioni particolari, tempi, riferimenti). Massimo ' +
+        NOTE_MAX + ' caratteri.' }),
+      el('div', { class: 'toolbar', role: 'toolbar', 'aria-label': 'Formattazione' }, [
+        cmd('bold', 'G', 'Grassetto'), cmd('italic', 'C', 'Corsivo'), cmd('underline', 'S', 'Sottolineato'),
+        cmd('insertUnorderedList', '• Elenco', 'Elenco puntato')]),
+      ed, cnt
+    ];
+  }
+
+  // ------------------------------------------------------------------ passo Dati Studio
+  // Carta intestata dell'entità che emette (SERVIZI.ENTITA → foglio Entita), firmatario capofila (decisione H) e
+  // head dei dipartimenti dei servizi (decisione A). Solo lettura: i dati li gestisce l'amministratore.
+  function stepStudio(draft) {
+    var ids = Object.keys(draft.servizi || {});
+    if (!draft.pillar || !ids.length) return prerequisito('Scegli prima almeno un servizio.', 3, 'Vai a Servizi');
+    var box = el('div', { class: 'pillar-box', id: 'studioBox' }, [el('p', { class: 'hint', text: 'Caricamento…' })]);
+    Promise.all([serviziPillar(draft.pillar.nome), api('studio.dati')]).then(function (rs) {
+      var bad = rs.filter(function (r) { return !r.ok; })[0];
+      if (bad) { box.replaceChildren(el('p', { class: 'msg', role: 'alert', text: errText(bad.error) })); return; }
+      var sv = rs[0].data.servizi.filter(function (s) { return ids.indexOf(s.id) >= 0; });
+      var st = rs[1].data;
+      var ents = [];
+      sv.forEach(function (s) { if (ents.indexOf(s.entita) < 0) ents.push(s.entita); });
+      var parts = [el('p', { class: 'hint', text: 'Dati che compaiono in intestazione e in firma. Li gestisce l\'amministratore (foglio Entita del Registro).' })];
+      if (ents.length > 1) parts.push(el('p', { class: 'avviso', text: 'Servizi di ' + ents.join(' e ') +
+        ': alla conferma si generano ' + ents.length + ' preventivi collegati, ciascuno con la propria carta intestata.' }));
+      ents.forEach(function (en) {
+        var e = st.entita.filter(function (x) { return x.ENTITA === en; })[0];
+        var rows = e ? [['Ragione sociale', e.RAGIONE_SOCIALE], ['Sede legale', e.SEDE_LEGALE], ['Sedi', e.SEDI],
+          ['P.IVA', e.PIVA], ['C.F.', e.CF], ['PEC', e.PEC], ['Telefono', e.TELEFONO], ['E-mail', e.EMAIL], ['Sito', e.SITO]]
+          .filter(function (x) { return x[1]; }) : [];
+        var card = el('div', { class: 'ent-card', 'data-entita': en }, [el('h2', { text: en + ' – ' + sv.filter(function (s) { return s.entita === en; }).length + ' servizi' }),
+          el('dl', { class: 'dati' }, [].concat.apply([], rows.map(function (x) { return [el('dt', { text: x[0] }), el('dd', { text: x[1] })]; })))]);
+        var manca = !e ? ['tutti i dati'] : e.mancanti;
+        if (manca.length) card.appendChild(el('p', { class: 'avviso', text: 'Dati incompleti (' + manca.join(', ') +
+          '): il preventivo non si può confermare finché l\'amministratore non li completa nel foglio Entita.' }));
+        parts.push(card);
+      });
+      var cap = st.capofila;
+      parts.push(el('h2', { text: 'Firme' }));
+      parts.push(el('dl', { class: 'dati' }, [
+        el('dt', { text: 'Firma per lo Studio' }), el('dd', { text: (cap.head || 'head non indicato') + (cap.dipNome ? ' – head ' + cap.dipNome : '') + ' (capofila: dipartimento di chi crea il preventivo)' }),
+        el('dt', { text: 'Referenti dei servizi' }), el('dd', {}, uniqBy(sv, 'dip').map(function (s) {
+          return el('div', { text: s.head + ' – ' + (s.dipNome || s.dip) });
+        }))]));
+      box.replaceChildren.apply(box, parts);
+    });
+    return [box];
+  }
+
+  function uniqBy(list, k) { var seen = {}; return list.filter(function (x) { if (seen[x[k]]) return false; seen[x[k]] = true; return true; }); }
+
+  // ------------------------------------------------------------------ passo Verifica ed esporta
+  var PASSI = { pillar: 0, cliente: 1, ambito: 2, servizi: 3, note: 4, studio: 5 };
+
+  /** Bozza da inviare: solo i campi del preventivo (niente passo corrente, niente stato di conferma). */
+  function bozzaDaInviare(d) {
+    return { pillar: d.pillar, cliente: d.cliente, referente: d.referente || '', ambiti: d.ambiti, servizi: d.servizi, note: d.note || '' };
+  }
+
+  function nuovoId() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    var a = new Uint8Array(16); crypto.getRandomValues(a);
+    return Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+  }
+
+  /** Riquadro di un documento: anteprima A4 (iframe) + azioni. */
+  function documentoView(doc, definitivo) {
+    var frame = el('iframe', { class: 'doc-frame', title: 'Anteprima ' + (doc.numero || doc.entita), srcdoc: doc.html });
+    var stampa = el('button', { type: 'button', class: definitivo ? 'primary' : '', text: definitivo ? 'Salva PDF / Stampa' : 'Anteprima di stampa',
+      on: { click: function () { frame.contentWindow.focus(); frame.contentWindow.print(); } } });
+    var az = [stampa];
+    if (definitivo && doc.pdf) {
+      var msg = el('span', { class: 'status' });
+      var dl = el('button', { type: 'button', text: 'Copia d\'archivio (Drive)', on: { click: function () {
+        busy(dl, msg, function () {
+          return api('preventivo.pdf', { numero: doc.numero }).then(function (r) {
+            if (!r.ok) { msg.textContent = errText(r.error); return; }
+            var bin = atob(r.data.base64), a = new Uint8Array(bin.length);
+            for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+            var url = URL.createObjectURL(new Blob([a], { type: 'application/pdf' }));
+            var link = el('a', { href: url, download: r.data.nome });
+            document.body.appendChild(link); link.click(); link.remove();
+            setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+          });
+        });
+      } } });
+      az.push(dl, msg);
+    }
+    return el('div', { class: 'doc', 'data-numero': doc.numero || '' }, [
+      el('div', { class: 'doc-head' }, [el('h2', { text: (doc.numero ? doc.numero + ' · ' : 'Anteprima · ') + doc.entita }),
+        el('div', { class: 'inline-actions' }, az)]),
+      frame]);
+  }
+
+  function stepVerifica(draft) {
+    var box = el('div', { class: 'pillar-box', id: 'verificaBox' }, [el('p', { class: 'hint', text: 'Verifica in corso…' })]);
+    if (draft.confermato) { confermatoView(draft, box); return [box]; }
+    api('preventivo.verifica', { draft: bozzaDaInviare(draft) }).then(function (r) {
+      if (!r.ok) { box.replaceChildren(el('p', { class: 'msg', role: 'alert', text: errText(r.error) })); return; }
+      var v = r.data, parts = [];
+      if (v.errori.length) {
+        parts.push(el('p', { class: 'avviso', id: 'verificaEsito', text: 'Il preventivo non è ancora completo: correggi i punti seguenti.' }));
+        parts.push(el('ul', { class: 'errori', id: 'verificaErrori' }, v.errori.map(function (e) {
+          return el('li', {}, [el('span', { text: e.msg }), ' ', el('button', { type: 'button', class: 'link', text: 'Vai al passo',
+            on: { click: function () { setStep(PASSI[e.passo] || 0); } } })]);
+        })));
+        box.replaceChildren.apply(box, parts);
+        return;
+      }
+      parts.push(el('p', { class: 'ok', id: 'verificaEsito', text: 'Tutto a posto. Controlla l\'anteprima e conferma: il numero di preventivo si assegna alla conferma.' }));
+      if (v.avvisi.length) parts.push(el('ul', { class: 'errori' }, v.avvisi.map(function (a) { return el('li', { text: a }); })));
+      parts.push(el('div', { class: 'riepilogo statico' }, [
+        el('div', { class: 'r-voce' }, [el('span', { class: 'r-lab', text: 'Documenti' }), el('span', { class: 'r-val', text: String(v.documenti.length) })]),
+        el('div', { class: 'r-voce' }, [el('span', { class: 'r-lab', text: 'Totale' }), el('span', { class: 'r-val', text: fmtRange(v.totali.min, v.totali.max) })]),
+        el('span', { class: 'r-nota', text: 'Importi ricalcolati dal server, IVA esclusa.' })]));
+      var msg = el('p', { class: 'msg', role: 'alert' });
+      var conferma = el('button', { type: 'button', class: 'primary', id: 'btnConferma', text: 'Conferma e assegna il numero',
+        on: { click: function () {
+          if (!window.confirm('Confermi il preventivo? Verrà assegnato il numero e archiviato: dopo non si modifica più.')) return;
+          var d = loadDraft();
+          d.submissionId = d.submissionId || nuovoId();
+          saveDraft(d);
+          busy(conferma, msg, function () {
+            return api('preventivo.conferma', { draft: bozzaDaInviare(d), submissionId: d.submissionId }).then(function (c) {
+              if (!c.ok) { msg.textContent = errText(c.error); return; }
+              if (!c.data.confermato) { render(); return; }      // nel frattempo qualcosa è cambiato: si rifà la verifica
+              var d2 = loadDraft();
+              d2.confermato = { numeri: c.data.documenti.map(function (x) { return x.numero; }) };
+              saveDraft(d2);
+              state.documenti = c.data.documenti;
+              render();
+            });
+          });
+        } } });
+      parts.push(el('div', { class: 'inline-actions' }, [conferma]), msg);
+      v.documenti.forEach(function (doc) { parts.push(documentoView(doc, false)); });
+      box.replaceChildren.apply(box, parts);
+    });
+    return [box];
+  }
+
+  function confermatoView(draft, box) {
+    var numeri = draft.confermato.numeri;
+    var nuovo = el('button', { type: 'button', id: 'btnNuovo', text: 'Nuovo preventivo', on: { click: function () {
+      if (!window.confirm('Iniziare un nuovo preventivo? Quello confermato resta nel registro e su Drive.')) return;
+      saveDraft({ step: 0 });
+      state.documenti = null; state.cliente.dettaglio = null; state.cliente.q = '';
+      render();
+    } } });
+    var head = [el('p', { class: 'ok', id: 'verificaEsito', text: (numeri.length > 1 ? 'Preventivi confermati: ' : 'Preventivo confermato: ') + numeri.join(', ') +
+      '. Salva il PDF da ciascun documento («Salva PDF / Stampa» → destinazione «Salva come PDF»).' }),
+      el('div', { class: 'inline-actions' }, [nuovo])];
+    var docs = state.documenti && state.documenti.length === numeri.length ? Promise.resolve(state.documenti)
+      : Promise.all(numeri.map(function (n) { return api('preventivo.documento', { numero: n }); })).then(function (rs) {
+        var bad = rs.filter(function (r) { return !r.ok; })[0];
+        if (bad) throw bad.error;
+        return rs.map(function (r) { return r.data; });
+      });
+    box.replaceChildren.apply(box, head.concat([el('p', { class: 'hint', text: 'Caricamento dei documenti…' })]));
+    docs.then(function (list) {
+      state.documenti = list;
+      box.replaceChildren.apply(box, head.concat(list.map(function (d) { return documentoView(d, true); })));
+    }, function (code) {
+      box.replaceChildren.apply(box, head.concat([el('p', { class: 'msg', role: 'alert', text: errText(code) })]));
+    });
+  }
+
   // ------------------------------------------------------------------ passo Cliente
   // Nella bozza (localStorage) restano solo gli ID scelti, mai i dati del cliente.
   function stepCliente(draft) {
@@ -625,7 +847,8 @@
     return [box, el('div', { class: 'inline-actions' }, [cambia])];
   }
 
-  var STEP_VIEWS = { pillar: stepPillar, cliente: stepCliente, ambito: stepAmbito, servizi: stepServizi };
+  var STEP_VIEWS = { pillar: stepPillar, cliente: stepCliente, ambito: stepAmbito, servizi: stepServizi, note: stepNote,
+    studio: stepStudio, verifica: stepVerifica };
 
   function setStep(i) {
     var d = loadDraft();
@@ -655,7 +878,7 @@
   }
 
   document.getElementById('btnLogout').addEventListener('click', function () {
-    api('auth.logout').then(function () { setToken(null); state.user = null; state.cliente.dettaglio = null; state.pillar.data = null; state.catalogo.data = null; go('login'); });
+    api('auth.logout').then(function () { setToken(null); state.user = null; state.cliente.dettaglio = null; state.pillar.data = null; state.catalogo.data = null; state.documenti = null; go('login'); });
   });
   document.getElementById('vWeb').textContent = WEB_VERSION;
 

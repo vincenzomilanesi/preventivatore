@@ -15,7 +15,8 @@ Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HAN
 | Passo Pillar (validatore Apps Script, "Verifica e pubblica catalogo", passo 1 nel portale) | **fatto** – v0.5.0, da mettere in opera (handoff §0bis) |
 | Passi Ambito e Servizi (modalità, opzionali, importi, riepilogo) | **fatto** – v0.6.0 |
 | 2 – Identità grafica dal sito | **fatto** – `docs/brand.md` (carta intestata da verificare con lo Studio) |
-| Altri passi (note, dati Studio/Entita, verifica, export PDF/Excel, numerazione) | dopo, uno alla volta |
+| Note, Dati Studio, Verifica ed esporta (numerazione, registro, archivio Drive, PDF) | **fatto** – v0.7.0 |
+| Export Excel, cliente nuovo | da fare |
 
 ## Struttura
 

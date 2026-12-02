@@ -8,12 +8,31 @@ import path from 'node:path';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
 
-export function createGas({ root, props = {}, sheets = {}, catalogo = null, files = [] }) {
+export function createGas({ root, props = {}, sheets = {}, catalogo = null, files = [], pdfFails = false }) {
   // catalogo: {SERVIZI, ATTIVITA, PILLAR, _LISTE} come array di righe (getValues) – vedi dev/catalogo_fixture.py
   const mails = [];
   const validations = []; // {sheet, row, col, rows, cols, rule}
   const store = new Map(); // cache: key -> {v, exp}
-  const driveFiles = new Map(); // file Drive creati: id -> {name, content, mime}
+  const driveFiles = new Map(); // file Drive creati: id -> {name, content, mime, folder}
+  const fileObj = (id) => {
+    const f = driveFiles.get(id);
+    return { getId: () => id, getName: () => f.name, getUrl: () => `https://drive.google.com/file/d/${id}/view`,
+      getBlob: () => ({ getDataAsString: () => f.content, getBytes: () => [...Buffer.from(f.content, 'utf8')] }) };
+  };
+  const iter = (l) => ({ hasNext: () => l.length > 0, next: () => l.shift() });
+  const folderObj = (pathName) => ({
+    getFoldersByName: (n) => iter([...new Set([...driveFiles.values()].map((f) => f.folder))].filter((p) => p === pathName + '/' + n)
+      .concat(folders.has(pathName + '/' + n) ? [pathName + '/' + n] : []).slice(0, 1).map((p) => folderObj(p))),
+    createFolder: (n) => { folders.add(pathName + '/' + n); return folderObj(pathName + '/' + n); },
+    getFilesByName: (n) => iter([...driveFiles.entries()].filter(([, f]) => f.folder === pathName && f.name === n).map(([id]) => fileObj(id))),
+    createFile: (a, content, mime) => {
+      const id = 'file-' + (driveFiles.size + 1);
+      if (typeof a === 'string') driveFiles.set(id, { name: a, content: String(content), mime, folder: pathName });
+      else driveFiles.set(id, { name: a.getName(), content: a.getDataAsString(), mime: a.mime, folder: pathName });
+      return fileObj(id);
+    },
+  });
+  const folders = new Set();
   const now = () => Date.now();
   const sheetObj = (name) => {
     const data = sheets[name];
@@ -103,6 +122,7 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
     },
     DriveApp: {
       getFolderById: (id) => {
+        if (id && id === props.PREVENTIVI_FOLDER_ID) return folderObj('Preventivi');
         if (id && id === props.CATALOGO_FOLDER_ID) {
           return { createFile: (name, content, mime) => {
             const fid = 'file-' + (driveFiles.size + 1);
@@ -116,7 +136,7 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
       getFileById: (id) => {
         const f = driveFiles.get(id);
         if (!f) throw new Error('file not found');
-        return { getName: () => f.name, getBlob: () => ({ getDataAsString: () => f.content }) };
+        return fileObj(id);
       },
     },
     SpreadsheetApp: {
@@ -131,6 +151,15 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: {
       getUuid: () => crypto.randomUUID(),
+      // conversione HTML→PDF simulata: un finto PDF che contiene il numero (getAs) – basta per i test del flusso
+      newBlob: (data, mime, name) => {
+        const b = { mime, name, data: String(data), getName: () => b.name, getDataAsString: () => b.data,
+          setName: (n) => { b.name = n; return b; },
+          getAs: (m) => { if (pdfFails) throw new Error('conversione non riuscita');
+            const t = /<title>([^<]*)</.exec(b.data); const o = ctx.Utilities.newBlob('%PDF-1.4 mock ' + (t ? t[1] : ''), m, b.name); return o; } };
+        return b;
+      },
+      base64Encode: (bytes) => Buffer.from(bytes.map((x) => (x + 256) % 256)).toString('base64'),
       // solo i formati usati dal backend; ora UTC (il fuso non conta nei test)
       formatDate: (d, tz, fmt) => { const i = d.toISOString(); const m = { yyyy: i.slice(0, 4), MM: i.slice(5, 7), dd: i.slice(8, 10),
         HH: i.slice(11, 13), mm: i.slice(14, 16), ss: i.slice(17, 19) }; return fmt.replace(/yyyy|MM|dd|HH|mm|ss/g, (k) => m[k]); },
@@ -144,7 +173,7 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
   };
   vm.createContext(ctx);
   const dir = path.join(root, 'apps-script');
-  for (const f of ['Config.gs', 'Logic.gs', 'Code.gs', 'Auth.gs', 'Setup.gs', 'Import.gs', 'Clienti.gs', 'Catalogo.gs']) {
+  for (const f of ['Config.gs', 'Logic.gs', 'Code.gs', 'Auth.gs', 'Setup.gs', 'Import.gs', 'Clienti.gs', 'Catalogo.gs', 'Preventivo.gs', 'Brand.gs']) {
     vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
   }
   return {
@@ -156,6 +185,7 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
     sheetObj,
     cache: store,
     driveFiles,
+    folders,
     doPost: (obj) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(obj) } }).getContent()),
     lastOtp: (email) => {
       const m = [...mails].reverse().find((x) => x.to === email);
@@ -190,6 +220,8 @@ export function seedSheets() {
     Referenti: [schema().Referenti.slice()],
     Report_import: [['TS', 'IMPORT', 'ESITO', 'ID_HUBSPOT', 'NOME', 'DETTAGLIO']],
     Report_catalogo: [schema().Report_catalogo.slice()],
+    Entita: [schema().Entita.slice()],
+    RegistroPreventivi: [schema().RegistroPreventivi.slice()],
     Contatori: [['CHIAVE', 'VALORE'], ['PRV-2026', 0]],
   };
 }

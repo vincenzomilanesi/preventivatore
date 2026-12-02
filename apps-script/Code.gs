@@ -18,7 +18,12 @@ function routes_() {
     'clienti.search':  { fn: actClientiSearch_, auth: true },
     'clienti.get':     { fn: actClientiGet_, auth: true },
     'catalogo.pillar': { fn: actCatalogoPillar_, auth: true },
-    'catalogo.servizi': { fn: actCatalogoServizi_, auth: true }
+    'catalogo.servizi': { fn: actCatalogoServizi_, auth: true },
+    'studio.dati':     { fn: actStudioDati_, auth: true },
+    'preventivo.verifica': { fn: actPreventivoVerifica_, auth: true },
+    'preventivo.conferma': { fn: actPreventivoConferma_, auth: true },
+    'preventivo.documento': { fn: actPreventivoDocumento_, auth: true },
+    'preventivo.pdf':  { fn: actPreventivoPdf_, auth: true }
   };
 }
 

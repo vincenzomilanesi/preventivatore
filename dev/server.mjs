@@ -24,8 +24,10 @@ try {
     { maxBuffer: 64 * 1024 * 1024 }).toString()).sheets;
 } catch (e) { console.warn('catalogo non caricato (serve python3 + openpyxl):', e.message); }
 const gas = createGas({ root: ROOT, sheets: seedSheets(), catalogo,
-  props: { PROXY_SECRET: SECRET, ALLOWED_DOMAINS: 'test.invalid', DB_CATALOGO_ID: 'db-dev', CATALOGO_FOLDER_ID: 'catalogo-dev' } });
+  props: { PROXY_SECRET: SECRET, ALLOWED_DOMAINS: 'test.invalid', DB_CATALOGO_ID: 'db-dev', CATALOGO_FOLDER_ID: 'catalogo-dev',
+    PREVENTIVI_FOLDER_ID: 'preventivi-dev' } });
 seedClienti(gas);
+gas.ctx.writeTable_('Entita', JSON.parse(JSON.stringify(gas.ctx.ENTITA_PROPOSTA)));   // come dopo "Inizializza struttura"
 if (catalogo && !process.env.DEV_NO_CATALOGO) {
   const v = gas.ctx.verificaCatalogo_();
   if (v.errori && !v.errori.length) console.log('catalogo pubblicato:', gas.ctx.pubblicaCatalogo_(v).versione);
@@ -52,6 +54,9 @@ http.createServer((req, res) => {
   }
 }).listen(GAS_PORT);
 
+// intestazioni di sicurezza di Cloudflare Pages (public/_headers, blocco "/*"): CSP compresa, come in produzione
+const HEADERS = Object.fromEntries(fs.readFileSync(path.join(ROOT, 'public/_headers'), 'utf8').split('\n')
+  .filter((l) => /^\s+[A-Za-z-]+:/.test(l)).map((l) => { const i = l.indexOf(':'); return [l.slice(0, i).trim(), l.slice(i + 1).trim()]; }));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
 http.createServer(async (req, res) => {
@@ -75,6 +80,6 @@ http.createServer(async (req, res) => {
   if (!file.startsWith(path.join(ROOT, 'public')) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
     return res.writeHead(404).end('not found');
   }
-  res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' })
+  res.writeHead(200, { ...HEADERS, 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' })
     .end(fs.readFileSync(file));
 }).listen(PORT, () => console.log(`dev server http://localhost:${PORT} (GAS simulato su ${GAS_PORT})`));

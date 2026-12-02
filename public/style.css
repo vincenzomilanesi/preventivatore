@@ -162,6 +162,32 @@ details.dettagli ul { margin: 6px 0 0; padding-left: 18px; }
 .riepilogo .r-val { font-size: 17px; font-weight: 600; }
 .riepilogo .r-nota { flex-basis: 100%; font-size: 13px; opacity: .85; }
 
+/* ---------------------------------------------------------------- passo Note */
+.toolbar { display: flex; gap: 6px; flex-wrap: wrap; }
+.toolbar .tb { padding: 6px 12px; font-size: 14px; min-width: 40px; }
+.note-editor { min-height: 180px; border: 1px solid var(--c-border-strong); border-radius: var(--radius); padding: 12px 14px;
+  background: var(--c-surface); line-height: 1.55; overflow-wrap: anywhere; }
+.note-editor:focus { outline: 2px solid var(--c-primary); outline-offset: 1px; }
+.note-editor p { margin: 0 0 6px; }
+.note-editor ul { margin: 0 0 6px; padding-left: 22px; }
+.status.over { color: var(--c-error); font-weight: 600; }
+
+/* ---------------------------------------------------------------- passo Dati Studio */
+.ent-card { border: 1px solid var(--c-border); border-left: 3px solid var(--c-dark); border-radius: var(--radius); padding: 14px 16px;
+  display: flex; flex-direction: column; gap: 6px; }
+.ent-card h2 { margin: 0; }
+
+/* ---------------------------------------------------------------- passo Verifica ed esporta */
+.ok { background: #eaf4ec; color: var(--c-done); border-radius: var(--radius); padding: 10px 12px; margin: 0; font-weight: 600; }
+.errori { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.riepilogo.statico { position: static; }
+.doc { border: 1px solid var(--c-border); border-radius: var(--radius); background: var(--c-soft); margin-top: 8px; }
+.doc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px;
+  background: var(--c-surface); border-bottom: 1px solid var(--c-border); }
+.doc-head h2 { margin: 0; font-size: 16px; }
+.doc-head .inline-actions { margin-top: 0; align-items: center; }
+.doc-frame { display: block; width: 100%; height: 80vh; min-height: 520px; border: 0; background: #fff; }
+
 @media (max-width: 600px) {
   body { font-size: 14px; }
   .top { padding: 12px 16px; }
