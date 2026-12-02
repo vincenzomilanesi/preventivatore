@@ -43,7 +43,7 @@ const salvato = (page) => page.waitForSelector('#syncStato:text-is("Salvato")', 
   t('dominio esterno rifiutato', true);
   await login(page, 'mario.rossi@test.invalid');
   t('home: 5 passi e menu', (await page.locator('.stepper li').count()) === 5 && await page.isVisible('#navLista') && await page.isVisible('#navCestino'));
-  t('versioni in piè di pagina', /web 1\.0\.0 · server 1\.0\.0 · catalogo \d{8}-\d{6}/.test(await page.textContent('#versionInfo')));
+  t('versioni in piè di pagina', /web 1\.0\.1 · server 1\.0\.1 · catalogo \d{8}-\d{6}/.test(await page.textContent('#versionInfo')));
   t('nessuna bozza prima del pillar', (await page.textContent('#wizNumero')) === 'Nuovo preventivo');
 
   // ---- Pillar: crea la bozza sul server

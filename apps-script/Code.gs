@@ -41,6 +41,7 @@ function routes_() {
 
 function doPost(e) {
   var req, user = null;
+  MEMO_ = {};   // una richiesta = una esecuzione: i memo non devono sopravvivere (nel simulatore sì)
   try {
     req = JSON.parse(e && e.postData ? e.postData.contents : '');
   } catch (err) {
@@ -81,9 +82,12 @@ function actMe_(p, user) {
   return user;
 }
 
+/** Dopo il login, in una sola chiamata: utente, versioni, pillar del catalogo e dati dello Studio (meno attese). */
 function actBootstrap_(p, user) {
-  // Portale "in bianco": per ora solo utente e versioni. Qui arriveranno pillar, parametri, ecc.
-  return { user: user, version: APP_VERSION, versioneCatalogo: param_('versione_catalogo') };
+  var out = { user: user, version: APP_VERSION, versioneCatalogo: param_('versione_catalogo') };
+  try { out.pillar = actCatalogoPillar_(); } catch (e) { out.pillar = null; }
+  try { out.studio = actStudioDati_(p, user); } catch (e) { out.studio = null; }
+  return out;
 }
 
 // ------------------------------------------------------------------ helper
@@ -103,10 +107,44 @@ function sheet_(name) {
   return sh;
 }
 
+// ------------------------------------------------------------------ letture frequenti in cache
+// Parametri ed Entita si leggono a ogni richiesta: una sola lettura per esecuzione (memo) e CacheService per 10 minuti.
+// La cache si svuota quando il foglio cambia (writeTable_, onEdit, menu "Svuota cache").
+var MEMO_ = {};
+var CACHE_TTL_FOGLI = 600;
+
+function memoFoglio_(key, leggi) {
+  if (Object.prototype.hasOwnProperty.call(MEMO_, key)) return MEMO_[key];
+  var cache = CacheService.getScriptCache(), raw = null;
+  try { raw = cache.get(key); } catch (e) { raw = null; }
+  var v = raw ? JSON.parse(raw) : leggi();
+  if (!raw) { try { cache.put(key, JSON.stringify(v), CACHE_TTL_FOGLI); } catch (e) { /* troppo grande: niente cache */ } }
+  MEMO_[key] = v;
+  return v;
+}
+
+function svuotaCacheFogli_() {
+  MEMO_ = {};
+  try { var c = CacheService.getScriptCache(); c.remove('params_v1'); c.remove('entita_v1'); } catch (e) { /* niente */ }
+}
+
+/** Parametri come mappa CHIAVE → VALORE. */
+function params_() {
+  return memoFoglio_('params_v1', function () {
+    var m = {};
+    rowsToObjects_(sheet_('Parametri').getDataRange().getValues()).forEach(function (r) { if (r.CHIAVE) m[r.CHIAVE] = String(r.VALORE); });
+    return m;
+  });
+}
+
 function param_(key) {
-  var rows = rowsToObjects_(sheet_('Parametri').getDataRange().getValues());
-  for (var i = 0; i < rows.length; i++) if (rows[i].CHIAVE === key) return String(rows[i].VALORE);
-  return '';
+  var m = params_();
+  return Object.prototype.hasOwnProperty.call(m, key) ? m[key] : '';
+}
+
+/** Righe del foglio Entita (carta intestata). */
+function entitaRighe_() {
+  return memoFoglio_('entita_v1', function () { return readTable_('Entita'); });
 }
 
 function log_(level, action, email, detail) {

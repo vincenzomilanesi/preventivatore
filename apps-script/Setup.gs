@@ -29,7 +29,8 @@ function menuVerifica() {
 
 function menuSvuotaCache() {
   CacheService.getScriptCache().remove('users_v1');
-  SpreadsheetApp.getUi().alert('Cache utenti svuotata.');
+  svuotaCacheFogli_();
+  SpreadsheetApp.getUi().alert('Cache svuotata (utenti, parametri, entità).');
 }
 
 /**
@@ -40,9 +41,9 @@ function menuSvuotaCache() {
  */
 function onEdit(e) {
   try {
-    if (e && e.range && e.range.getSheet().getName() === 'Utenti') {
-      CacheService.getScriptCache().remove('users_v1');
-    }
+    var n = e && e.range ? e.range.getSheet().getName() : '';
+    if (n === 'Utenti') CacheService.getScriptCache().remove('users_v1');
+    if (n === 'Parametri' || n === 'Entita') svuotaCacheFogli_();
   } catch (err) { /* un trigger semplice non deve mai mostrare errori all'utente */ }
 }
 

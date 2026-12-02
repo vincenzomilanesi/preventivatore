@@ -272,6 +272,7 @@ function readTable_(name) {
 
 /** Riscrive tutte le righe dati del foglio (intestazione esclusa) in formato testo. */
 function writeTable_(name, objs) {
+  if (name === 'Parametri' || name === 'Entita') svuotaCacheFogli_();
   var sh = sheet_(name);
   var hdr = REGISTRO_SCHEMA[name];
   var values = objs.map(function (o) {

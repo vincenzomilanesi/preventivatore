@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  var WEB_VERSION = '1.0.0';
+  var WEB_VERSION = '1.0.1';
   var TOKEN_KEY = 'prv_token';        // sessionStorage: la sessione muore con la scheda
   var DRAFT_KEY = 'prv_draft_v2';     // localStorage: copia di lavoro del preventivo aperto (il preventivo vive sul server)
 
@@ -54,7 +54,7 @@
 
   var state = { view: 'login', email: '', user: null, server: null, step: 0,
     cliente: { q: '', seq: 0, timer: null, dettaglio: null }, pillar: { data: null },
-    catalogo: { pillar: null, data: null }, documenti: null };
+    catalogo: { pillar: null, data: null }, documenti: null, studio: null, clienti: {} };
   var app = document.getElementById('app');
 
   // ------------------------------------------------------------------ util
@@ -236,8 +236,9 @@
   /** Apre un preventivo del registro nella pagina unica (implementazione completa con la pagina unica). */
   function apriPreventivo(id) {
     var cur = loadDraft();
+    // il preventivo aperto prima si salva (se serve) e si rilascia in background: non si aspetta il server
     var prima = cur.id && cur.id !== id && modificabileDraft(cur)
-      ? salvaOra().then(function () { return api('preventivo.rilascia', { id: cur.id }); }) : Promise.resolve();
+      ? salvaOra().then(function () { api('preventivo.rilascia', { id: cur.id }); }) : Promise.resolve();
     return prima.then(function () { return api('preventivo.apri', { id: id }); }).then(function (r) {
       if (!r.ok) return r;
       var c = r.data.contenuto || {};
@@ -246,7 +247,9 @@
         .forEach(function (k) { if (c[k] !== undefined) d[k] = c[k]; });
       saveDraft(d, true);
       sync.ultimo = JSON.stringify(contenutoDi(d)); sync.errore = ''; state.verifica = null; state.documenti = null;
+      if (r.data.cliente) state.clienti[r.data.cliente.id] = r.data.cliente;
       state.catalogo.data = null; state.cliente.dettaglio = null;
+      if (r.data.servizi) { state.catalogo.pillar = r.data.servizi.pillar; state.catalogo.data = r.data.servizi; }
       go('home');
       return r;
     });
@@ -388,6 +391,7 @@
       d.pillar = { nome: p.nome, versione: state.pillar.data.versione };
       if (prev && prev !== p.nome) { delete d.ambiti; delete d.servizi; }   // dipendono dal pillar
       saveDraft(d);
+      serviziPillar(p.nome);    // in anticipo: ambiti e servizi pronti quando si arriva ai passi successivi
       render();
     }
     return [box];
@@ -837,7 +841,12 @@
     var sola = !modificabileDraft(draft);
     var box = el('div', { class: 'pagina', id: 'paginaBox' }, [el('p', { class: 'hint', text: 'Caricamento…' })]);
     var idc = draft.cliente && draft.cliente.id;
-    Promise.all([serviziPillar(draft.pillar.nome), api('studio.dati'), idc ? api('clienti.get', { id: idc }) : Promise.resolve({ ok: true, data: null })])
+    // dati già in memoria (bootstrap, apertura, passi precedenti) → nessuna attesa; altrimenti una chiamata
+    var pStudio = state.studio ? Promise.resolve({ ok: true, data: state.studio })
+      : api('studio.dati').then(function (r) { if (r.ok) state.studio = r.data; return r; });
+    var pCli = !idc ? Promise.resolve({ ok: true, data: null }) : state.clienti[idc] ? Promise.resolve({ ok: true, data: state.clienti[idc] })
+      : api('clienti.get', { id: idc }).then(function (r) { if (r.ok) state.clienti[idc] = r.data; return r; });
+    Promise.all([serviziPillar(draft.pillar.nome), pStudio, pCli])
       .then(function (rs) {
         var bad = rs.filter(function (r) { return !r.ok; })[0];
         if (bad && bad.error !== 'NOT_FOUND') { box.replaceChildren(el('p', { class: 'msg', role: 'alert', text: errText(bad.error) })); return; }
@@ -1204,6 +1213,7 @@
     else api('clienti.get', { id: draft.cliente.id }).then(function (r) {
       if (!r.ok) { box.replaceChildren(el('p', { class: 'msg', role: 'alert', text: errText(r.error) })); return; }
       state.cliente.dettaglio = r.data;
+      state.clienti[r.data.id] = r.data;
       fill(r.data);
     });
 
@@ -1269,6 +1279,8 @@
       if (!r.ok) return;
       state.user = r.data.user;
       state.server = r.data;
+      if (r.data.pillar) state.pillar.data = r.data.pillar;      // niente chiamata al passo Pillar
+      if (r.data.studio) state.studio = r.data.studio;           // niente chiamata nella pagina unica
       document.getElementById('versionInfo').textContent = 'web ' + WEB_VERSION + ' · server ' + r.data.version +
         (r.data.versioneCatalogo ? ' · catalogo ' + r.data.versioneCatalogo : '');
       go('home');
@@ -1289,7 +1301,7 @@
   document.getElementById('btnLogout').addEventListener('click', function () {
     var d = loadDraft();
     (d.id && modificabileDraft(d) ? salvaOra().then(function () { return api('preventivo.rilascia', { id: d.id }); }) : Promise.resolve())
-      .then(function () { return api('auth.logout'); }).then(function () { setToken(null); state.user = null; state.cliente.dettaglio = null; state.pillar.data = null; state.catalogo.data = null; state.documenti = null; go('login'); });
+      .then(function () { return api('auth.logout'); }).then(function () { setToken(null); state.user = null; state.cliente.dettaglio = null; state.pillar.data = null; state.catalogo.data = null; state.documenti = null; state.studio = null; state.clienti = {}; go('login'); });
   });
   document.getElementById('vWeb').textContent = WEB_VERSION;
 

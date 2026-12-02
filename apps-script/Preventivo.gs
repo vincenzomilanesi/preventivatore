@@ -112,7 +112,7 @@ function nonBloccatoDaAltri_(row, user) {
 function ctxPreventivo_(contenuto, user, autoreDip) {
   var idc = contenuto && contenuto.cliente && /^CLI-\d{6}$/.test(String(contenuto.cliente.id || '')) ? String(contenuto.cliente.id) : '';
   var ent = {};
-  readTable_('Entita').forEach(function (e) { if (e.ENTITA) ent[e.ENTITA] = e; });
+  entitaRighe_().forEach(function (e) { if (e.ENTITA) ent[e.ENTITA] = e; });
   var num = function (k, d) { var n = Number(String(param_(k)).replace(',', '.')); return isFinite(n) && String(param_(k)) !== '' ? n : d; };
   return {
     cliente: idc ? rowsWhere_('Clienti', 'ID_CLIENTE', idc)[0] || null : null,
@@ -199,6 +199,12 @@ function actPreventivoApri_(p, user) {
     if (modificabile_(row) && !(bloccoAttivo_(row) && row.BLOCCO_UTENTE !== user.email) && p.modifica !== false) prendiBlocco_(row, user);
     var out = vista_(row, user);
     out.contenuto = leggiContenuto_(row.ID);
+    // cliente già pronto per la pagina unica: una chiamata in meno
+    var idc = out.contenuto.cliente && out.contenuto.cliente.id;
+    if (idc) { try { out.cliente = actClientiGet_({ id: idc }); } catch (e) { out.cliente = null; } }
+    // e ambiti/servizi del pillar: la pagina unica si apre senza altre chiamate
+    var pil = out.contenuto.pillar && out.contenuto.pillar.nome;
+    if (pil) { try { var cat = catalogo_(); out.servizi = cat ? serviziPillar_(cat, pil) : null; } catch (e) { out.servizi = null; } }
     return out;
   });
 }
@@ -454,7 +460,7 @@ function actStudioDati_(p, user) {
   var d = dip[user.dip] || {};
   var num = function (k, def) { var n = Number(String(param_(k)).replace(',', '.')); return String(param_(k)) !== '' && isFinite(n) ? n : def; };
   return {
-    entita: readTable_('Entita').filter(function (e) { return e.ENTITA; }).map(function (e) {
+    entita: entitaRighe_().filter(function (e) { return e.ENTITA; }).map(function (e) {
       var o = {};
       REGISTRO_SCHEMA.Entita.forEach(function (k) { o[k] = e[k]; });
       o.mancanti = ENTITA_OBBLIGATORI.filter(function (k) { return !String(e[k] || '').trim(); });

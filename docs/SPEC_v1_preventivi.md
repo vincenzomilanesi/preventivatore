@@ -76,3 +76,15 @@ Scelte tecniche da sapere:
   spegne di colpo il blocco scade da solo; l'admin può sbloccare subito.
 - La bozza nasce alla scelta del pillar (stato Bozza, nessun numero). Il numero si consuma solo all'emissione.
 - Le date dell'elenco sono AAAA-MM-GG nel foglio e gg/mm/aaaa nel portale.
+
+## 7. Prestazioni (v1.0.1)
+
+Misura in produzione (02/12): ogni chiamata ad Apps Script costa **2,2–2,9 s** anche senza letture (ping); i file
+statici 0,2 s. È il limite della fase 1: in fase 2 (Worker Cloudflare + SharePoint) sparisce. Interventi:
+- `app.bootstrap` restituisce anche pillar e dati Studio; `preventivo.apri` anche cliente e servizi del pillar;
+- nel portale cache in memoria (studio, clienti, catalogo del pillar, ultimo elenco) e servizi caricati in anticipo
+  alla scelta del pillar; salvataggi e rilascio del blocco in background;
+- sul server Parametri ed Entita letti una volta per richiesta e tenuti in CacheService 10 min (svuotata da
+  modifiche al foglio, onEdit, menu "Svuota cache").
+Chiamate bloccanti per passaggio: pagina unica 0 (prima 3), elenco → Apri 1 (prima 3–4), elenco mostrato subito
+dall'ultimo caricamento e aggiornato in background.

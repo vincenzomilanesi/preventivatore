@@ -1,5 +1,6 @@
 /* Preventivatore Bacciardi Partners – tabella "Preventivi" e "Cestino" (docs/SPEC_v1_preventivi.md §3).
- * Modulo autonomo: app.js chiama window.PRV_LISTA.render(container, {cestino, user}) per le viste 'lista' e 'cestino'.
+ * Modulo autonomo: app.js chiama
+  window.PRV_LISTA.render(container, {cestino, user}) per le viste 'lista' e 'cestino'.
  * Filtri, ordinamento, paginazione ed export CSV nel browser (i volumi di uno Studio sono piccoli); permessi e dati
  * li decide il server (preventivi.lista restituisce solo le righe visibili all'utente).
  * Niente innerHTML con dati, niente style="" (CSP): solo textContent e classi.
@@ -226,9 +227,20 @@
     container.replaceChildren(root);
     carica();
 
+    // l'ultimo elenco caricato si mostra subito; intanto si aggiorna dal server (ogni chiamata costa 2-3 s)
     function carica() {
+      var key = cestino ? 'cestino' : 'lista';
+      if (ULTIMO[key]) applica(ULTIMO[key]);
+      stato.textContent = (ULTIMO[key] ? stato.textContent + ' · ' : '') + 'aggiornamento…';
       api('preventivi.lista', { cestino: cestino }).then(function (r) {
         if (!r.ok) { tabBox.replaceChildren(el('p', { class: 'msg', role: 'alert', text: errText(r.error) })); return; }
+        ULTIMO[key] = r.data;
+        applica(r.data);
+      });
+    }
+
+    function applica(data) {
+      (function (r) {
         st.righe = r.data.righe || [];
         st.vede = r.data.vede || 'propri';
         vedeTxt.textContent = cestino ? 'Preventivi eliminati: non visibili agli utenti, ripristinabili dall\'amministratore.'
@@ -237,7 +249,7 @@
         btnCsv.disabled = false;
         disegnaFiltri();
         disegna();
-      });
+      })({ data: data });
     }
 
     function filtrate() {
@@ -402,5 +414,6 @@
     }
   }
 
+  var ULTIMO = {};   // ultimo elenco per vista (lista, cestino), solo in memoria
   window.PRV_LISTA = { render: render };
 })();
