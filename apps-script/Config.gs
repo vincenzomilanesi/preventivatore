@@ -13,7 +13,7 @@
  *   OTP_TTL_MIN           validità codice OTP in minuti (default 10)
  *   SESSION_TTL_MIN       durata sessione in minuti, rinnovata a ogni chiamata (default 240, max 360)
  */
-var APP_VERSION = '1.0.1';
+var APP_VERSION = '1.0.2';
 
 /**
  * Valori ammessi nelle tendine del foglio Utenti (create da "Inizializza / verifica struttura").
@@ -91,7 +91,7 @@ var STATI_PREVENTIVO = ['Bozza', 'Da approvare', 'Approvato', 'Rifiutato'];
 var LIMITI_TESTO = { oggetto: 200, oggettoInterno: 200, descrizione: 1500, cliente: 200, pagamento: 300, iban: 40 };
 
 /** Fogli scritti come testo semplice (formato @): CAP, P.IVA e ID HubSpot non devono diventare numeri. */
-var TEXT_SHEETS = ['Clienti', 'Referenti', 'Report_import', 'Report_catalogo'];
+var TEXT_SHEETS = ['Clienti', 'Referenti', 'Report_import', 'Report_catalogo', 'Entita'];
 
 /**
  * Colonne degli export HubSpot (chiave logica → intestazioni ammesse, italiano e inglese).

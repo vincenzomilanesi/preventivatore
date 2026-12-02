@@ -231,6 +231,12 @@ r = call('preventivo.emetti', { id: r.data.id, versione: 1 }, tk.anna);
 t('conversione PDF fallita: emesso comunque, avviso nel Log', r.ok && r.data.emesso && r.data.documenti[0].pdf === false &&
   L.readTable_('Log').some((o) => o.AZIONE === 'preventivo.pdf' && o.LIVELLO === 'WARN'));
 
+{ // P.IVA dell'entità salvata come numero da Sheets (zero iniziale perso) → ripristinata
+  const gz = setup(); const rows = gz.ctx.readTable_('Entita'); rows[0].PIVA = '1207830413'; gz.ctx.writeTable_('Entita', rows);
+  gz.ctx.MEMO_ = {}; gz.cache.delete('entita_v1');
+  t('Entita: P.IVA con zero iniziale ripristinata', gz.ctx.entitaRighe_()[0].PIVA === '01207830413');
+  t('Entita scritto come testo', gz.formats.some((f) => f.sheet === 'Entita' && f.f === '@'));
+}
 t('CSP: hash dello stile del documento allineato in public/_headers', fs.readFileSync(path.join(ROOT, 'public/_headers'), 'utf8').includes(docCssHash()),
   'rigenerare con node dev/doc_css_hash.mjs');
 

@@ -144,7 +144,13 @@ function param_(key) {
 
 /** Righe del foglio Entita (carta intestata). */
 function entitaRighe_() {
-  return memoFoglio_('entita_v1', function () { return readTable_('Entita'); });
+  return memoFoglio_('entita_v1', function () {
+    // P.IVA/CF scritti come numero da Sheets perdono lo zero iniziale (01207830413 → 1207830413): si ripristina
+    return readTable_('Entita').map(function (e) {
+      ['PIVA', 'CF'].forEach(function (k) { if (/^\d{9,10}$/.test(e[k])) e[k] = ('00' + e[k]).slice(-11); });
+      return e;
+    });
+  });
 }
 
 function log_(level, action, email, detail) {

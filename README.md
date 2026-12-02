@@ -3,15 +3,15 @@
 Repo di progetto (Blue Star Advice). Contesto completo: `docs/HANDOFF_Configuratore_Preventivi_Bacciardi.md`.
 Flusso utente concordato e punti aperti: `docs/SPEC_flusso_configuratore.md`.
 
-Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HANDOFF_2026-11-24.md`.**
+Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HANDOFF_2026-12-02.md`.**
 
 ## Stato al 02/12/2026 (sera)
 
 | Area | Stato |
 |---|---|
 | Catalogo, login, clienti (eLibra + HubSpot) | online |
-| **v1.0.0**: bozze sul server, pagina unica, PDF compatto, numerazione N/AAAA con Rev, stati, blocco, storico, tabella Preventivi con filtri e CSV, Cestino | sviluppata e collaudata, **da mettere in opera** (`docs/HANDOFF_2026-11-24.md` §0quater) |
-| Export Excel, cliente nuovo dal portale | da fare |
+| v1: bozze sul server, pagina unica, PDF, numerazione N/AAAA con Rev, stati, blocco, storico, tabella Preventivi con filtri e CSV, Cestino | **online (1.0.1)**; 1.0.2 (P.IVA con zero iniziale) da caricare |
+| Cliente nuovo dal portale, export Excel | da fare (`docs/HANDOFF_2026-12-02.md` §7) |
 
 Analisi della v1: `docs/SPEC_v1_preventivi.md`.
 
