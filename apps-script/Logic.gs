@@ -1341,10 +1341,13 @@ function diffContenuto_(a, b, nomi) {
   return out;
 }
 
-/** Permessi per gerarchia (decisione V6): autore, Head del dipartimento dell'autore, admin. */
-function puoGestire_(row, user) {
+/**
+ * Chi vede e gestisce un preventivo. gerarchia=false (parametro permessi_gerarchia ≠ Sì, decisione 02/12): tutti.
+ * gerarchia=true (decisione V6): autore, Head del dipartimento dell'autore, admin.
+ */
+function puoGestire_(row, user, gerarchia) {
   if (!row || !user) return false;
-  if (user.profilo === 'admin') return true;
+  if (user.profilo === 'admin' || gerarchia === false) return true;
   if (String(row.UTENTE) === user.email) return true;
   return String(user.ruolo) === 'Head' && !!user.dip && String(row.DIP) === user.dip;
 }

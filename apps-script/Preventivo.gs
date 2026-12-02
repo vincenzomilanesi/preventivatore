@@ -1,7 +1,8 @@
 /**
  * Registro dei preventivi (docs/SPEC_v1_preventivi.md): bozze sul server, emissione numerata N/AAAA con revisioni,
  * stati Da approvare / Approvato / Rifiutato, eliminazione logica con cestino, duplica, blocco di modifica esclusivo,
- * StoricoPreventivi campo per campo. Ogni azione verifica i permessi per gerarchia (puoGestire_).
+ * StoricoPreventivi campo per campo. Ogni azione verifica i permessi (puoGestire_; gerarchia solo se il parametro
+ * permessi_gerarchia = Sì, altrimenti tutti vedono e modificano tutto; le funzioni admin restano agli admin).
  *
  * Fogli: RegistroPreventivi (una riga per preventivo), PreventiviContenuti (JSON modificabile), StoricoPreventivi.
  * Drive › Preventivi › AAAA: per ogni emissione JSON, HTML e PDF di ciascun documento (12_2026-SLB_Rev2.pdf).
@@ -77,11 +78,14 @@ function conLock_(fn) {
 }
 
 // ------------------------------------------------------------------ permessi e blocco
+/** Gerarchia dei permessi attiva (parametro permessi_gerarchia = Sì)? Riga assente o altro valore = no: tutti vedono tutto. */
+function gerarchiaAttiva_() { return /^s[iì]$/i.test(String(param_('permessi_gerarchia') || '').trim()); }
+
 /** Riga visibile all'utente (eliminati solo admin) o errore. */
 function rigaVisibile_(id, user) {
   var row = rigaRegistro_(id);
   if (!row || (row.ELIMINATO === 'Sì' && user.profilo !== 'admin')) fail_('NOT_FOUND');
-  if (!puoGestire_(row, user)) fail_('FORBIDDEN');
+  if (!puoGestire_(row, user, gerarchiaAttiva_())) fail_('FORBIDDEN');
   return row;
 }
 
@@ -391,8 +395,9 @@ function actPreventivoSalvaSintesi_(id, user) {
 function actPreventiviLista_(p, user) {
   var cestino = !!p.cestino;
   if (cestino && user.profilo !== 'admin') fail_('FORBIDDEN');
+  var gerarchia = gerarchiaAttiva_();
   var righe = readTable_('RegistroPreventivi').filter(function (r) {
-    return r.ID && (cestino ? r.ELIMINATO === 'Sì' : r.ELIMINATO !== 'Sì') && puoGestire_(r, user);
+    return r.ID && (cestino ? r.ELIMINATO === 'Sì' : r.ELIMINATO !== 'Sì') && puoGestire_(r, user, gerarchia);
   });
   return {
     righe: righe.map(function (r) {
@@ -403,7 +408,7 @@ function actPreventiviLista_(p, user) {
         bloccatoDa: bloccoAttivo_(r) && r.BLOCCO_UTENTE !== user.email ? r.BLOCCO_UTENTE : '',
         eliminatoDa: r.ELIMINATO_DA, eliminatoIl: r.ELIMINATO_IL };
     }),
-    vede: user.profilo === 'admin' ? 'tutti' : (user.ruolo === 'Head' ? 'dipartimento' : 'propri')
+    vede: user.profilo === 'admin' || !gerarchia ? 'tutti' : (user.ruolo === 'Head' ? 'dipartimento' : 'propri')
   };
 }
 

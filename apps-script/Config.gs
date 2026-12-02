@@ -13,7 +13,7 @@
  *   OTP_TTL_MIN           validità codice OTP in minuti (default 10)
  *   SESSION_TTL_MIN       durata sessione in minuti, rinnovata a ogni chiamata (default 240, max 360)
  */
-var APP_VERSION = '1.1.0';
+var APP_VERSION = '1.2.0';
 
 /**
  * Valori ammessi nelle tendine del foglio Utenti (create da "Inizializza / verifica struttura").
@@ -61,7 +61,10 @@ var PARAMETRI_DEFAULT = [
   ['cpa_percentuale', '4', 'Contributo Cassa avvocati (%) sull\'imponibile, solo per le entità in cpa_entita'],
   ['cpa_entita', 'SLB', 'Entità a cui si applica il contributo CPA (separate da ;)'],
   ['iva_percentuale', '22', 'IVA (%) su imponibile + CPA'],
-  ['blocco_minuti', '15', 'Durata del blocco di modifica di un preventivo (rinnovato finché la pagina è aperta)']
+  ['blocco_minuti', '15', 'Durata del blocco di modifica di un preventivo (rinnovato finché la pagina è aperta)'],
+  ['permessi_gerarchia', 'No', 'No = tutti vedono e modificano tutti i preventivi. Sì = ognuno i propri, l\'Head (RUOLO=Head) ' +
+    'quelli del suo dipartimento, l\'admin tutti. In entrambi i casi Cestino, Ripristina, Sblocca, eliminazione degli ' +
+    'Approvati e riapertura restano agli admin. Riga assente = No']
 ];
 
 /**

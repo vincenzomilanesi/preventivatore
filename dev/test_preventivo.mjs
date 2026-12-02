@@ -1,6 +1,7 @@
 /**
  * Test del registro preventivi v1 nel simulatore (docs/SPEC_v1_preventivi.md): bozze sul server, blocco esclusivo,
- * versioni, StoricoPreventivi campo per campo, emissione N/AAAA e revisioni, stati, permessi per gerarchia,
+ * versioni, StoricoPreventivi campo per campo, emissione N/AAAA e revisioni, stati, permessi (gerarchia attiva con
+ * permessi_gerarchia = Sì; senza: tutti vedono e modificano tutto, funzioni admin agli admin),
  * eliminazione/cestino/ripristino, duplica, totali con sconti/CPA/IVA, entità miste, PDF, note, CSP.
  * Uso: node dev/test_preventivo.mjs   (python3 + openpyxl per il catalogo)
  */
@@ -26,6 +27,7 @@ const UTENTI = [
 function setup(opts = {}) {
   const sh = seedSheets();
   UTENTI.forEach((u) => sh.Utenti.push(u));
+  if (opts.gerarchia !== false) sh.Parametri.push(['permessi_gerarchia', 'Sì', '']);   // i test storici sono con gerarchia
   const g = createGas({ root: ROOT, sheets: sh, catalogo: opts.catalogo || fx.sheets, pdfFails: !!opts.pdfFails, props: { ...PROPS } });
   seedClienti(g);
   g.ctx.pubblicaCatalogo_(g.ctx.verificaCatalogo_());
@@ -221,6 +223,40 @@ t('contenuto con campi estranei: ignorati', (() => {
   r = call('preventivo.crea', { contenuto: { pillar: { nome: 'Internazionalizzazione' }, cliente: { id: 'CLI-000003' }, servizi: { [idSLB]: { modalita: 'Corpo', importo: '500' } } } }, tk.anna);
   r = call('preventivo.emetti', { id: r.data.id, versione: 1 }, tk.anna);
   t('contatore unico: secondo preventivo 2/AAAA', r.ok && r.data.numero === `2/${anno}`);
+}
+
+// ---------------------------------------------------------------- senza gerarchia (permessi_gerarchia assente = No)
+{
+  g = setup({ gerarchia: false }); L = g.ctx;
+  tk = { anna: login('anna@test.invalid'), carla: login('carla@test.invalid'), admin: login('mario.rossi@test.invalid') };
+  t('parametro assente → gerarchia spenta', L.gerarchiaAttiva_() === false);
+  r = call('preventivo.crea', { contenuto: contenuto() }, tk.anna);
+  const idA = r.data.id;
+  call('preventivo.rilascia', { id: idA }, tk.anna);
+  r = call('preventivi.lista', {}, tk.carla);
+  t('senza gerarchia: Carla (altro dipartimento) vede il preventivo di Anna', r.ok && r.data.vede === 'tutti' && r.data.righe.some((x) => x.id === idA));
+  r = call('preventivo.apri', { id: idA }, tk.carla);
+  t('senza gerarchia: Carla lo apre in modifica', r.ok && r.data.modificabile);
+  const c2 = contenuto(); c2.oggetto = 'Modificato da Carla';
+  r = call('preventivo.salva', { id: idA, versione: r.data.versione, contenuto: c2 }, tk.carla);
+  t('senza gerarchia: Carla salva', r.ok, JSON.stringify(r).slice(0, 200));
+  t('senza gerarchia: il blocco vale ancora (Anna in sola lettura mentre Carla modifica)', call('preventivo.apri', { id: idA }, tk.anna).data.bloccatoDa === 'carla@test.invalid');
+  r = call('preventivo.emetti', { id: idA, versione: r.data.versione }, tk.carla);
+  t('senza gerarchia: Carla emette', r.ok && r.data.emesso);
+  r = call('preventivo.stato', { id: idA, stato: 'Approvato' }, tk.carla);
+  t('senza gerarchia: Carla segna Approvato', r.ok && r.data.stato === 'Approvato');
+  t('senza gerarchia: storico consultabile', call('preventivo.storico', { id: idA }, tk.carla).ok);
+  t('funzioni admin restano admin: eliminare un Approvato', call('preventivo.elimina', { id: idA }, tk.carla).error === 'FORBIDDEN');
+  t('funzioni admin restano admin: Cestino', call('preventivi.lista', { cestino: true }, tk.carla).error === 'FORBIDDEN');
+  t('funzioni admin restano admin: Sblocca, Ripristina', call('preventivo.sblocca', { id: idA }, tk.carla).error === 'FORBIDDEN' &&
+    call('preventivo.ripristina', { id: idA }, tk.carla).error === 'FORBIDDEN');
+  t('funzioni admin restano admin: riaprire un Approvato', call('preventivo.stato', { id: idA, stato: 'Da approvare' }, tk.carla).error === 'STATO_NON_AMMESSO');
+  // riattivazione dal foglio Parametri
+  L.sheet_('Parametri').appendRow(['permessi_gerarchia', 'Si', '']); L.svuotaCacheFogli_();   // come onEdit del foglio
+  t('permessi_gerarchia = Si → gerarchia attiva', L.gerarchiaAttiva_() === true);
+  r = call('preventivi.lista', {}, tk.carla);
+  t('gerarchia riattivata: Carla non vede più il preventivo di Anna', r.ok && r.data.vede === 'propri' && !r.data.righe.some((x) => x.id === idA));
+  t('gerarchia riattivata: Carla non lo apre', call('preventivo.apri', { id: idA }, tk.carla).error === 'FORBIDDEN');
 }
 
 // ---------------------------------------------------------------- PDF d'archivio non riuscito

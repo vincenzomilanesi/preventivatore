@@ -3,7 +3,7 @@
 Repo di progetto (Blue Star Advice). Contesto completo: `docs/HANDOFF_Configuratore_Preventivi_Bacciardi.md`.
 Flusso utente concordato e punti aperti: `docs/SPEC_flusso_configuratore.md`.
 
-Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HANDOFF_2026-12-02b.md`** (colori per pillar, v1.1.0); prima `docs/HANDOFF_2026-12-02.md`.
+Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HANDOFF_2026-12-02b.md`** (colori per pillar v1.1.0, permessi aperti v1.2.0); prima `docs/HANDOFF_2026-12-02.md`.
 
 ## Stato al 02/12/2026 (notte)
 
@@ -11,7 +11,8 @@ Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HAN
 |---|---|
 | Catalogo, login, clienti (eLibra + HubSpot) | online |
 | v1: bozze sul server, pagina unica, PDF, numerazione N/AAAA con Rev, stati, blocco, storico, tabella Preventivi con filtri e CSV, Cestino | **online (1.0.2)** |
-| v1.1: colori per pillar (Legal & Tax azzurro, Strategic Advisory verde, Private Wealth rosso, Tech & Law giallo) in portale e PDF | pronta: backend da caricare, poi merge su `main`; il catalogo va riallineato ai 4 pillar ufficiali |
+| v1.1: colori per pillar (Legal & Tax azzurro, Strategic Advisory verde, Private Wealth rosso, Tech & Law giallo) in portale e PDF | pronta (in 1.2.0): backend da caricare, poi merge su `main`; il catalogo va riallineato ai 4 pillar ufficiali |
+| v1.2: tutti vedono e modificano tutti i preventivi; gerarchia riattivabile con il parametro `permessi_gerarchia` = Sì | pronta: backend 1.2.0 da caricare, poi merge su `main` |
 | Cliente nuovo dal portale, export Excel | da fare (`docs/HANDOFF_2026-12-02.md` §7) |
 
 Analisi della v1: `docs/SPEC_v1_preventivi.md`.
