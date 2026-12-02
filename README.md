@@ -5,14 +5,16 @@ Flusso utente concordato e punti aperti: `docs/SPEC_flusso_configuratore.md`.
 
 Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HANDOFF_2026-11-24.md`.**
 
-## Stato al 24/11/2026
+## Stato al 02/12/2026
 
 | Task | Stato |
 |---|---|
-| 1 – DB unico Servizi/Attività | **fatto** |
-| Infrastruttura + portale "in bianco" (login OTP, 7 passi vuoti) | **online** su https://preventivi-bacciardi.pages.dev – collaudo primo login in corso |
-| 2 – Identità grafica dal sito | in attesa (accesso al sito dall'ambiente cloud) |
-| 3 – Funzioni del portale (pillar, clienti, servizi, export) | dopo il deploy, una alla volta |
+| 1 – DB unico Servizi/Attività | **fatto** (Google Sheet `DB_Catalogo`) |
+| Infrastruttura + login OTP | **online** su https://preventivi-bacciardi.pages.dev – collaudo login e mail **chiuso** |
+| Passo Cliente (import eLibra/HubSpot, ricerca, dettaglio) | **fatto** – backend v0.4.1 |
+| Passo Pillar (lettura catalogo + "Verifica e pubblica catalogo") | **prossimo** |
+| 2 – Identità grafica dal sito | da fare |
+| Altri passi (servizi, importi, note, export, numerazione) | dopo, uno alla volta |
 
 ## Struttura
 

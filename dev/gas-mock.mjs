@@ -29,6 +29,24 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
           getSheet: () => sheetObj(name),
           setNumberFormat: (f) => { formats.push({ sheet: name, row, rows, f }); return rng; },
           setFontWeight: () => rng,
+          // TextFinder minimo: solo matchEntireCell/matchCase come li usa rowsWhere_ (Clienti.gs)
+          createTextFinder: (text) => {
+            let whole = false, mc = false;
+            const tf = {
+              matchEntireCell: (v) => { whole = v; return tf; },
+              matchCase: (v) => { mc = v; return tf; },
+              findAll: () => {
+                const norm = (x) => (mc ? String(x ?? '') : String(x ?? '').toLowerCase());
+                const q = norm(text), out = [];
+                for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+                  const v = norm((data[row - 1 + i] || [])[col - 1 + j]);
+                  if (whole ? v === q : v.indexOf(q) >= 0) out.push({ getRow: () => row + i, getColumn: () => col + j });
+                }
+                return out;
+              },
+            };
+            return tf;
+          },
           getValues: () => Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_, j) => (data[row - 1 + i] || [])[col - 1 + j] ?? '')),
           clearContent: () => { for (let i = 0; i < rows; i++) { const r = data[row - 1 + i]; if (r) for (let j = 0; j < cols; j++) r[col - 1 + j] = ''; } return rng; },
           setValues: (v) => {

@@ -54,6 +54,7 @@ t('dettaglio cliente con referenti ordinati per cognome', r.ok && r.data.denomin
 t('dettaglio senza colonne tecniche', r.ok && !('ricerca' in r.data) && !('id_hubspot' in r.data));
 t('dettaglio: ID inesistente → NOT_FOUND', call('clienti.get', { id: 'CLI-999999' }, tok).error === 'NOT_FOUND');
 t('dettaglio: ID malformato → NOT_FOUND', call('clienti.get', { id: '../x' }, tok).error === 'NOT_FOUND');
+t('dettaglio: cliente senza referenti', (function () { const x = call('clienti.get', { id: 'CLI-000002' }, tok); return x.ok && Array.isArray(x.data.referenti); })());
 
 // cache dell'indice
 t('indice in cache dopo la prima ricerca', g.cache.has('cidx_v1_n'));
