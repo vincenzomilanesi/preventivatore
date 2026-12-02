@@ -13,7 +13,7 @@
  *   OTP_TTL_MIN           validità codice OTP in minuti (default 10)
  *   SESSION_TTL_MIN       durata sessione in minuti, rinnovata a ogni chiamata (default 240, max 360)
  */
-var APP_VERSION = '1.0.2';
+var APP_VERSION = '1.1.0';
 
 /**
  * Valori ammessi nelle tendine del foglio Utenti (create da "Inizializza / verifica struttura").
@@ -179,6 +179,29 @@ var PAESE_ALIAS = {
 var DB_CATALOGO_SHEETS = ['SERVIZI', 'ATTIVITA', 'PILLAR', '_LISTE'];
 
 /**
+ * Colore dei 4 pillar ufficiali (presentazioni dei pillar, pag. 2): ogni pillar è una delle 4 frecce del logo, nello
+ * stesso ordine (1 = prima freccia a sinistra). chiaro/scuro = i due toni della freccia nel logo; linea = filetti;
+ * testo = colore per testi e numeri su fondo bianco (contrasto AA: per il giallo un ocra scuro).
+ * Il collegamento è per NOME del pillar nel catalogo (maiuscole e spazi ignorati): un pillar non in tabella usa il tema
+ * neutro (logo a colori pieni, accento bordeaux). Stessa tabella in public/app.js (PILLAR_TEMI): dev/test_temi.mjs
+ * controlla che coincidano. Loghi e frecce per il PDF: apps-script/Brand.gs, generato da scripts/brand_temi.cjs.
+ */
+var PILLAR_TEMI = {
+  'legal-tax': { nome: 'Legal & Tax', freccia: 1, chiaro: '#2765A7', scuro: '#00497B', linea: '#2765A7', testo: '#00497B' },
+  'strategic-advisory': { nome: 'Strategic Advisory', freccia: 2, chiaro: '#1D9F4E', scuro: '#007B37', linea: '#007B37', testo: '#007B37' },
+  'private-wealth': { nome: 'Private Wealth', freccia: 3, chiaro: '#EB3A3A', scuro: '#C50000', linea: '#C50000', testo: '#C50000' },
+  'tech-law': { nome: 'Tech & Law', freccia: 4, chiaro: '#FBB040', scuro: '#E99908', linea: '#FBB040', testo: '#8A5A00' }
+};
+
+/** Id del tema del pillar (chiave di PILLAR_TEMI) o '' se il pillar non è uno dei 4 ufficiali. */
+function temaPillar_(nome) {
+  var n = String(nome || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  if (!n) return '';
+  for (var k in PILLAR_TEMI) if (PILLAR_TEMI[k].nome.toLowerCase() === n) return k;
+  return '';
+}
+
+/**
  * Stile del documento di preventivo (A4). Unica fonte per: anteprima e "Salva PDF" nel browser (iframe) e PDF
  * archiviato su Drive (convertitore di Apps Script). Solo classi, niente style="" (la CSP del portale ammette
  * questo blocco tramite hash: se si modifica, rigenerare l'hash con `node dev/doc_css_hash.mjs` e aggiornare
@@ -236,8 +259,15 @@ var DOC_CSS = [
   ".firme .refs{font-size:7pt;color:#5f6272;margin-top:1mm}",
   ".piede{margin-top:5mm;border-top:1px solid #d9d9dc;padding-top:1.5mm;font-size:7pt;color:#5f6272;display:table;width:100%}",
   ".piede span{display:table-cell}",
-  ".piede span+span{text-align:right}"
-].join('');
+  ".piede span+span{text-align:right}",
+  ".numdoc img{height:4.4mm;width:auto;vertical-align:-1mm;margin-right:1.6mm}"
+].concat(Object.keys(PILLAR_TEMI).map(function (k) {
+  // tema del pillar (classe sul body): filetti nel colore del pillar, come la linea delle presentazioni
+  var t = PILLAR_TEMI[k], c = '.t-' + k + ' ';
+  return c + '.intest td{border-bottom:2px solid ' + t.linea + '}' + c + '.numdoc span{color:' + t.testo + '}' +
+    c + '.righe th{border-top:2px solid ' + t.linea + '}' + c + '.piedi{border-top:2px solid ' + t.linea + '}' +
+    c + '.piedi .tot{border-left-color:' + t.linea + '}' + c + '.piede{border-top:2px solid ' + t.linea + '}';
+})).join('');
 
 /**
  * Colonne di DB_Catalogo (uguali a scripts/common.py). Le colonne formula si ignorano: il validatore ricalcola.

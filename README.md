@@ -3,14 +3,15 @@
 Repo di progetto (Blue Star Advice). Contesto completo: `docs/HANDOFF_Configuratore_Preventivi_Bacciardi.md`.
 Flusso utente concordato e punti aperti: `docs/SPEC_flusso_configuratore.md`.
 
-Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HANDOFF_2026-12-02.md`.**
+Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HANDOFF_2026-12-02b.md`** (colori per pillar, v1.1.0); prima `docs/HANDOFF_2026-12-02.md`.
 
-## Stato al 02/12/2026 (sera)
+## Stato al 02/12/2026 (notte)
 
 | Area | Stato |
 |---|---|
 | Catalogo, login, clienti (eLibra + HubSpot) | online |
-| v1: bozze sul server, pagina unica, PDF, numerazione N/AAAA con Rev, stati, blocco, storico, tabella Preventivi con filtri e CSV, Cestino | **online (1.0.1)**; 1.0.2 (P.IVA con zero iniziale) da caricare |
+| v1: bozze sul server, pagina unica, PDF, numerazione N/AAAA con Rev, stati, blocco, storico, tabella Preventivi con filtri e CSV, Cestino | **online (1.0.2)** |
+| v1.1: colori per pillar (Legal & Tax azzurro, Strategic Advisory verde, Private Wealth rosso, Tech & Law giallo) in portale e PDF | pronta: backend da caricare, poi merge su `main`; il catalogo va riallineato ai 4 pillar ufficiali |
 | Cliente nuovo dal portale, export Excel | da fare (`docs/HANDOFF_2026-12-02.md` §7) |
 
 Analisi della v1: `docs/SPEC_v1_preventivi.md`.
@@ -25,7 +26,8 @@ dev/              simulatore servizi Google, server locale, test backend ed e2e 
 input/            fonti (NON modificare, escluse da git): schede compilate, da finalizzare, riferimento v4
 db/DB_Catalogo.xlsx   DB unico: SERVIZI, ATTIVITA, PILLAR, _LISTE (nascosto) – diventa il Google Sheet "DB_Catalogo"
 output/           log_normalizzazione.xlsx, report_validazione.md, export/<versione>/*.json
-scripts/          common.py (domini), normalize.py, build_db.py, validate.py, export.py, check_formulas.py, bundle_gas.sh
+scripts/          common.py (domini), normalize.py, build_db.py, validate.py, export.py, check_formulas.py, bundle_gas.sh,
+                  brand_temi.cjs (loghi e frecce per pillar: SVG del portale e PNG del PDF in apps-script/Brand.gs)
 tests/            test_integrita.py (test negativi R1–R4), test_pillar.py (pillar trasversali)
 docs/             handoff, specifica flusso
 ```

@@ -350,6 +350,10 @@
             r.daRiemettere ? el('span', { class: 'piccolo avv', text: 'da riemettere' }) : null,
             r.bloccatoDa ? el('span', { class: 'piccolo', text: 'in modifica da ' + autoreBreve(r.bloccatoDa) }) : null]);
         }
+        if (c.id === 'pillar') {     // freccia del pillar (tema) accanto al nome
+          var fr = window.PRV && window.PRV.frecciaPillar ? window.PRV.frecciaPillar(r.pillar, 'l-freccia') : null;
+          return el('td', { 'data-col': c.id }, fr ? [fr, document.createTextNode(c.val(r))] : [c.val(r)]);
+        }
         return el('td', { class: c.num ? 'num' : null, 'data-col': c.id, text: c.val(r) });
       });
       celle.push(el('td', { class: 'az' }, [el('div', { class: 'az-box' }, azioni(r))]));

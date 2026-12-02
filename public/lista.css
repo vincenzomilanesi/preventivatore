@@ -24,8 +24,8 @@
 .tab-prev th.num { text-align: right; }
 .tab-prev .th-sort { width: 100%; text-align: inherit; background: none; border: 0; border-radius: 0; padding: 9px 10px; font-size: 12px;
   text-transform: uppercase; letter-spacing: .04em; color: var(--c-dark); }
-.tab-prev .th-sort:hover { color: var(--c-primary); }
-.tab-prev th[aria-sort="ascending"] .th-sort, .tab-prev th[aria-sort="descending"] .th-sort { color: var(--c-primary); }
+.tab-prev .th-sort:hover { color: var(--c-ink); }
+.tab-prev th[aria-sort="ascending"] .th-sort, .tab-prev th[aria-sort="descending"] .th-sort { color: var(--c-ink); }
 .tab-prev th.az { padding: 9px 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--c-dark); }
 .tab-prev td { padding: 9px 10px; border-bottom: 1px solid var(--c-border); vertical-align: top; overflow-wrap: normal; word-break: normal;
   hyphens: auto; }
@@ -35,6 +35,7 @@
 .tab-prev td[data-col="oggetto"] { min-width: 190px; }
 .tab-prev td[data-col="ambiti"] { min-width: 160px; }
 .tab-prev td.num { text-align: right; white-space: nowrap; }
+.tab-prev .l-freccia { height: 14px; width: auto; vertical-align: -2px; margin-right: 6px; }
 .tab-prev tbody tr { cursor: pointer; }
 .tab-prev tbody tr:hover { background: var(--c-primary-soft); }
 .tab-prev .c-num .n { font-weight: 700; color: var(--c-dark); white-space: nowrap; display: block; }

@@ -890,7 +890,7 @@ function buildCatalogoVersione_(servizi, attivita, pillars, liste, stati, versio
 /** Pillar da mostrare nel passo 1: attivi e con almeno un servizio pubblicato, nell'ordine del foglio. */
 function pillarPubblici_(cat) {
   return cat.pillar.filter(function (p) { return p.ATTIVO === 'Sì' && p.SERVIZI.length > 0; }).map(function (p) {
-    return { nome: p.PILLAR, descrizione: p.DESCRIZIONE, tipo: p.TIPO, nServizi: p.SERVIZI.length };
+    return { nome: p.PILLAR, descrizione: p.DESCRIZIONE, tipo: p.TIPO, nServizi: p.SERVIZI.length, tema: temaPillar_(p.PILLAR) };
   });
 }
 
@@ -1215,16 +1215,19 @@ function numeroRev_(numero, rev) { return numero + (Number(rev) > 1 ? ' Rev ' + 
 function htmlPreventivo_(p, opt) {
   var doc = p.documenti[opt.i], e = doc.entitaDati || {}, t = doc.totali, esc = escHtml_;
   var h = [], c = p.cliente || {};
+  var tema = temaPillar_(p.pillar);     // colore del pillar (PILLAR_TEMI); '' = tema neutro
   var nz = function (l) { return l.filter(function (x) { return x; }); };
   var etichetta = opt.numero ? 'nr. ' + numeroRev_(opt.numero, opt.rev) + ' del ' + fmtDataBreve_(opt.data || p.oggi) : 'BOZZA del ' + fmtDataBreve_(p.oggi);
   h.push('<!doctype html><html lang="it"><head><meta charset="utf-8"><title>' + esc(opt.numero ? 'Preventivo ' + numeroRev_(opt.numero, opt.rev) : 'Bozza di preventivo') +
-    '</title><style>' + DOC_CSS + '</style></head><body><div class="foglio">');
-  // intestazione: logo | emittente + numero
-  h.push('<table class="intest"><tr><td class="logo"><img src="data:image/png;base64,' + LOGO_PNG_B64 + '" alt="Bacciardi Partners"></td>' +
+    '</title><style>' + DOC_CSS + '</style></head><body' + (tema ? ' class="t-' + tema + '"' : '') + '><div class="foglio">');
+  // intestazione: logo (con la freccia del pillar accesa) | emittente + numero (con la freccia del pillar)
+  h.push('<table class="intest"><tr><td class="logo"><img src="data:image/png;base64,' + (tema ? LOGO_TEMA_PNG_B64[tema] : LOGO_PNG_B64) +
+    '" alt="Bacciardi Partners"></td>' +
     '<td class="ent"><b>' + esc(e.RAGIONE_SOCIALE || e.ENTITA || '') + '</b><br>' +
     nz([esc(e.SEDE_LEGALE), esc(nz([e.PIVA ? 'P.IVA ' + e.PIVA : '', e.CF && e.CF !== e.PIVA ? 'C.F. ' + e.CF : '']).join(' – ')),
       esc(nz([e.PEC ? 'PEC ' + e.PEC : '', e.TELEFONO ? 'Tel. ' + e.TELEFONO : '']).join(' – '))]).join('<br>') +
-    '<div class="numdoc"><span>PREVENTIVO</span> ' + esc(etichetta) + '</div></td></tr></table>');
+    '<div class="numdoc">' + (tema ? '<img src="data:image/png;base64,' + FRECCIA_PNG_B64[tema] + '" alt="">' : '') +
+    '<span>PREVENTIVO</span> ' + esc(etichetta) + '</div></td></tr></table>');
   if (opt.bozza) h.push('<div class="bozza">BOZZA – ANTEPRIMA NON VALIDA COME OFFERTA</div>');
   // cliente: dati fiscali | destinatario
   var fisc = nz([c.piva ? '<b>P.IVA</b> ' + esc(c.piva) : '', c.cf && c.cf !== c.piva ? '<b>CF</b> ' + esc(c.cf) : '',

@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  var WEB_VERSION = '1.0.2';
+  var WEB_VERSION = '1.1.0';
   var TOKEN_KEY = 'prv_token';        // sessionStorage: la sessione muore con la scheda
   var DRAFT_KEY = 'prv_draft_v2';     // localStorage: copia di lavoro del preventivo aperto (il preventivo vive sul server)
 
@@ -52,6 +52,29 @@
 
   var SEARCH_DELAY_MS = 350;
 
+  // Colore dei 4 pillar ufficiali (presentazioni dei pillar): stessa tabella di PILLAR_TEMI in apps-script/Config.gs
+  // (dev/test_temi.mjs controlla che coincidano). Colori e varianti del logo: style.css [data-tema] e assets/brand.
+  var PILLAR_TEMI = { 'legal-tax': 'Legal & Tax', 'strategic-advisory': 'Strategic Advisory',
+    'private-wealth': 'Private Wealth', 'tech-law': 'Tech & Law' };
+  /** Id del tema del pillar o '' (tema neutro) se il pillar non è uno dei 4 ufficiali. */
+  function temaPillar(nome) {
+    var n = String(nome || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    for (var k in PILLAR_TEMI) if (PILLAR_TEMI[k].toLowerCase() === n) return k;
+    return '';
+  }
+  /** Freccia a due toni del pillar (immagine decorativa) o null nel tema neutro. */
+  function frecciaPillar(nome, cls) {
+    var t = temaPillar(nome);
+    return t ? el('img', { class: cls, src: 'assets/brand/freccia-' + t + '.svg', alt: '', 'aria-hidden': 'true' }) : null;
+  }
+  /** Tema della pagina: colori (attributo data-tema su <html>) e logo della testata con la freccia del pillar accesa. */
+  function applicaTema(nome) {
+    var t = temaPillar(nome), root = document.documentElement;
+    if (t) root.setAttribute('data-tema', t); else root.removeAttribute('data-tema');
+    var logo = document.querySelector('.brand-logo');
+    if (logo) logo.setAttribute('src', 'assets/brand/logo-testata' + (t ? '-' + t : '') + '.svg');
+  }
+
   var state = { view: 'login', email: '', user: null, server: null, step: 0,
     cliente: { q: '', seq: 0, timer: null, dettaglio: null }, pillar: { data: null },
     catalogo: { pillar: null, data: null }, documenti: null, studio: null, clienti: {} };
@@ -67,7 +90,7 @@
       else if (k === 'on') Object.keys(attrs.on).forEach(function (ev) { n.addEventListener(ev, attrs.on[ev]); });
       else if (attrs[k] !== false && attrs[k] !== null && attrs[k] !== undefined) n.setAttribute(k, attrs[k]);
     });
-    (children || []).forEach(function (c) { n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    (children || []).forEach(function (c) { if (c) n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
     return n;
   }
 
@@ -321,7 +344,8 @@
     var m = draft.meta || {};
     var titolo = draft.id ? (m.numero ? 'Preventivo ' + m.numero + (Number(m.rev) > 1 ? ' Rev ' + m.rev : '') : 'Bozza ' + draft.id) : 'Nuovo preventivo';
     var testa = el('div', { class: 'wiz-testa' }, [
-      el('div', { class: 'wiz-tit' }, [el('span', { class: 'wiz-num', id: 'wizNumero', text: titolo }),
+      el('div', { class: 'wiz-tit' }, [frecciaPillar(draft.pillar && draft.pillar.nome, 'wiz-freccia'),
+        el('span', { class: 'wiz-num', id: 'wizNumero', text: titolo }),
         draft.id ? badgeStato(m.stato || 'Bozza') : el('span', {}),
         m.daRiemettere ? el('span', { class: 'badge b-warn b-riem', text: 'modifiche da emettere' }) : el('span', {}),
         m.bloccatoDa ? el('span', { class: 'badge b-warn', text: 'in modifica da ' + m.bloccatoDa }) : el('span', {})]),
@@ -375,7 +399,8 @@
       }
       parts.push(el('div', { class: 'pillars', id: 'pillarLista' }, d.pillar.map(function (p) {
         return el('button', { type: 'button', class: 'pillar-card', 'aria-pressed': p.nome === cur ? 'true' : 'false',
-          'data-pillar': p.nome, on: { click: function () { scegli(p); } } }, [
+          'data-pillar': p.nome, 'data-tema': temaPillar(p.nome) || null, on: { click: function () { scegli(p); } } }, [
+          frecciaPillar(p.nome, 'p-freccia'),
           el('span', { class: 'p-nome', text: p.nome }),
           el('span', { class: 'p-desc', text: p.descrizione || '' }),
           el('span', { class: 'p-meta', text: p.nServizi + (p.nServizi === 1 ? ' servizio' : ' servizi') +
@@ -1264,6 +1289,8 @@
     menu.hidden = !state.user;
     document.getElementById('navCestino').hidden = !(state.user && state.user.profilo === 'admin');
     menu.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-view') === state.view); });
+    // tema del pillar solo dentro il preventivo; elenco, cestino e login in tema neutro
+    applicaTema(state.user && state.view === 'home' ? (loadDraft().pillar || {}).nome : '');
     if (state.user && (state.view === 'lista' || state.view === 'cestino') && window.PRV_LISTA) {
       app.replaceChildren();
       window.PRV_LISTA.render(app, { cestino: state.view === 'cestino', user: state.user });
@@ -1295,6 +1322,7 @@
   /** Interfaccia per lista.js (tabella Preventivi): apertura di un preventivo nella pagina unica. */
   window.PRV = {
     apri: function (id) { return apriPreventivo(id); },
+    frecciaPillar: frecciaPillar,
     vaiA: function (view) { go(view); }
   };
 

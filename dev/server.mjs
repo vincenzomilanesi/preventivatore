@@ -23,6 +23,22 @@ try {
   catalogo = JSON.parse(execFileSync('python3', ['-I', path.join(ROOT, 'dev/catalogo_fixture.py'), ROOT],
     { maxBuffer: 64 * 1024 * 1024 }).toString()).sheets;
 } catch (e) { console.warn('catalogo non caricato (serve python3 + openpyxl):', e.message); }
+// DEV_PILLAR_UFFICIALI=1: pillar rinominati come i 4 ufficiali (colori per pillar, dev/test_e2e_temi.cjs). Solo sviluppo:
+// la corrispondenza dei servizi è fittizia, serve ad avere un pillar per colore.
+if (catalogo && process.env.DEV_PILLAR_UFFICIALI) {
+  const MAP = { 'Legal & Corporate': 'Legal & Tax', 'Corporate Finance': 'Strategic Advisory',
+    'Tax & Cross-border': 'Private Wealth', 'Da definire': 'Tech & Law' };
+  const ren = (v) => String(v).split(';').map((x) => MAP[x.trim()] || x.trim()).join('; ');
+  const ser = catalogo.SERVIZI, h = ser[0], ip = h.indexOf('PILLAR'), ia = h.indexOf('PILLAR_AGGIUNTIVI');
+  const io = h.indexOf('DIP_OWNER');
+  ser.slice(1).forEach((r) => {
+    if (r[ip]) r[ip] = ['GM', 'RE'].includes(r[io]) ? 'Tech & Law' : ren(r[ip]);    // un pillar con servizi per colore
+    if (r[ia]) r[ia] = ren(r[ia]);
+  });
+  catalogo.PILLAR.slice(1).forEach((r) => { if (MAP[r[0]]) { if (r[0] === 'Da definire') r[4] = 'Sì'; r[0] = MAP[r[0]]; } });
+  const li = catalogo._LISTE, jp = li[1].indexOf('PILLAR');
+  li.slice(2).forEach((r) => { if (MAP[r[jp]]) r[jp] = MAP[r[jp]]; });
+}
 const sheets = seedSheets();
 sheets.Utenti.push(['bruno.head@test.invalid', 'Bruno', 'Head', 'CL', 'Head', 'utente', 'Sì']);   // Head CL (permessi, blocco)
 const gas = createGas({ root: ROOT, sheets, catalogo,
