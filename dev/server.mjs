@@ -26,7 +26,9 @@ try {
 // DEV_PILLAR_UFFICIALI=1: pillar rinominati come i 4 ufficiali (colori per pillar, dev/test_e2e_temi.cjs). Solo sviluppo:
 // la corrispondenza dei servizi è fittizia, serve ad avere un pillar per colore.
 // DEV_PILLAR_UFFICIALI=reale: allineamento vero (menu "Allinea pillar ufficiali", allineaPillar_) prima della pubblicazione.
-const ALLINEA_REALE = process.env.DEV_PILLAR_UFFICIALI === 'reale';
+// DEV_PRACTICE=1: anche il menu "Allinea practice" (allineaPractice_) dopo l'allineamento vero dei pillar (lo implica).
+const PRACTICE = !!process.env.DEV_PRACTICE;
+const ALLINEA_REALE = process.env.DEV_PILLAR_UFFICIALI === 'reale' || PRACTICE;
 if (catalogo && process.env.DEV_PILLAR_UFFICIALI && !ALLINEA_REALE) {
   const MAP = { 'Legal & Corporate': 'Legal & Tax', 'Corporate Finance': 'Strategic Advisory',
     'Tax & Cross-border': 'Private Wealth', 'Da definire': 'Tech & Law' };
@@ -51,6 +53,11 @@ gas.ctx.writeTable_('Entita', JSON.parse(JSON.stringify(gas.ctx.ENTITA_PROPOSTA)
 if (catalogo && ALLINEA_REALE) {
   console.log('allineamento pillar:', gas.ctx.pianoAllineaPillar_(gas.ctx.leggiDbCatalogo_()).riepilogo.join(' | '));
   gas.ctx.allineaPillar_(gas.ctx.pianoAllineaPillar_(gas.ctx.leggiDbCatalogo_()));
+  if (PRACTICE) {
+    const p = gas.ctx.pianoAllineaPractice_(gas.ctx.leggiDbCatalogo_());
+    console.log('allineamento practice:', p.riepilogo.join(' | '));
+    gas.ctx.allineaPractice_(p);
+  }
 }
 if (catalogo && !process.env.DEV_NO_CATALOGO) {
   const v = gas.ctx.verificaCatalogo_();

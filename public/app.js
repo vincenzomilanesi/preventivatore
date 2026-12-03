@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  var WEB_VERSION = '1.3.0';
+  var WEB_VERSION = '1.4.0';
   var TOKEN_KEY = 'prv_token';        // sessionStorage: la sessione muore con la scheda
   var DRAFT_KEY = 'prv_draft_v2';     // localStorage: copia di lavoro del preventivo aperto (il preventivo vive sul server)
 
@@ -454,38 +454,77 @@
   }
 
   // ------------------------------------------------------------------ passo Ambito
-  // Scelta multipla: gli ambiti filtrano i servizi del passo successivo. Nella bozza: d.ambiti = [nomi].
+  // Scelta multipla: gli ambiti filtrano i servizi del passo successivo. Gli ambiti sono raggruppati per practice
+  // (catalogo.servizi → gruppi) e identificati da practice + nome: "Pareri e quesiti" di Tax e di Global Mobility sono
+  // due ambiti diversi. Nella bozza: d.ambiti = [chiavi] con chiave "Practice › Ambito" (solo "Ambito" se il servizio
+  // non ha practice o il catalogo pubblicato è di prima delle practice).
+  var SEP_PRACTICE = ' › ';
+  function chiaveAmbito(practice, ambito) { return practice ? practice + SEP_PRACTICE + ambito : ambito; }
+  function chiaveServizio(s) { return chiaveAmbito(s.practice || '', s.ambito); }
+  /** Gruppi della risposta catalogo.servizi; un server fino alla 1.3 manda solo l'elenco piatto. */
+  function gruppiAmbiti(data) { return data.gruppi && data.gruppi.length ? data.gruppi : [{ practice: '', pillar: '', ambiti: data.ambiti }]; }
+  /**
+   * Ambiti della bozza ancora presenti nel catalogo, nell'ordine del catalogo. Un nome senza practice (bozze di prima
+   * delle practice) vale per tutti gli ambiti con quel nome. Solo in memoria: la bozza cambia al primo clic.
+   */
+  function ambitiScelti(lista, gruppi) {
+    var ordine = [], perNome = {}, scelti = {};
+    gruppi.forEach(function (g) {
+      g.ambiti.forEach(function (a) {
+        var k = chiaveAmbito(g.practice, a.nome);
+        ordine.push(k);
+        (perNome[a.nome] = perNome[a.nome] || []).push(k);
+      });
+    });
+    (lista || []).forEach(function (x) {
+      if (ordine.indexOf(x) >= 0) scelti[x] = true;
+      else (perNome[x] || []).forEach(function (k) { scelti[k] = true; });
+    });
+    return ordine.filter(function (k) { return scelti[k]; });
+  }
+
   function stepAmbito(draft) {
     if (!draft.pillar || !draft.pillar.nome) return prerequisito('Scegli prima il pillar del preventivo.', 0, 'Vai a Pillar');
     var box = el('div', { class: 'pillar-box', id: 'ambitoBox' }, [el('p', { class: 'hint', text: 'Caricamento…' })]);
     conCatalogo(draft, box, function (data) {
-      var sel = (loadDraft().ambiti || []).filter(function (a) { return data.ambiti.some(function (x) { return x.nome === a; }); });
-      box.replaceChildren(
-        el('p', { class: 'hint', text: 'Pillar ' + data.pillar + '. Scegli uno o più ambiti: nel passo successivo vedrai i servizi corrispondenti.' }),
-        el('div', { class: 'ambiti', id: 'ambitoLista' }, data.ambiti.map(function (a) {
-          return el('button', { type: 'button', class: 'ambito-card', 'aria-pressed': sel.indexOf(a.nome) >= 0 ? 'true' : 'false',
-            'data-ambito': a.nome, on: { click: function () { toggle(a.nome); } } }, [
+      var gruppi = gruppiAmbiti(data);
+      var sel = ambitiScelti(loadDraft().ambiti, gruppi);
+      var conPractice = gruppi.some(function (g) { return g.practice; });
+      var schede = function (g) {
+        return el('div', { class: 'ambiti' }, g.ambiti.map(function (a) {
+          var k = chiaveAmbito(g.practice, a.nome);
+          return el('button', { type: 'button', class: 'ambito-card', 'aria-pressed': sel.indexOf(k) >= 0 ? 'true' : 'false',
+            'data-ambito': k, on: { click: function () { toggle(k, a.nome); } } }, [
             el('span', { class: 'p-nome', text: a.nome }),
             el('span', { class: 'p-meta', text: a.nServizi + (a.nServizi === 1 ? ' servizio' : ' servizi') })
           ]);
-        })),
+        }));
+      };
+      box.replaceChildren(
+        el('p', { class: 'hint', text: 'Pillar ' + data.pillar + '. Scegli uno o più ambiti: nel passo successivo vedrai i servizi corrispondenti.' }),
+        el('div', { class: 'ambiti-gruppi', id: 'ambitoLista' }, conPractice ? gruppi.map(function (g) {
+          return el('section', { class: 'practice-gruppo', 'data-practice': g.practice }, [
+            el('h2', { class: 'practice-titolo' }, [g.practice || 'Altri servizi',
+              g.pillar && g.pillar !== data.pillar ? el('span', { class: 'practice-da', text: g.pillar }) : null]),
+            schede(g)]);
+        }) : [schede(gruppi[0])]),
         el('p', { class: 'status', id: 'ambitoStato', text: sel.length ? sel.length + (sel.length === 1 ? ' ambito scelto.' : ' ambiti scelti.') : '' })
       );
 
-      function toggle(nome) {
+      function toggle(k, nome) {
         var d = loadDraft();
-        var cur = (d.ambiti || []).slice();
-        var i = cur.indexOf(nome);
+        var cur = ambitiScelti(d.ambiti, gruppi);
+        var i = cur.indexOf(k);
         if (i >= 0) {
           var persi = Object.keys(d.servizi || {}).filter(function (id) {
-            return data.servizi.some(function (s) { return s.id === id && s.ambito === nome; });
+            return data.servizi.some(function (s) { return s.id === id && chiaveServizio(s) === k; });
           });
           if (persi.length && !window.confirm('Togliendo l\'ambito "' + nome + '" si tolgono anche ' + persi.length +
             (persi.length === 1 ? ' servizio già scelto' : ' servizi già scelti') + '. Continuare?')) return;
           persi.forEach(function (id) { delete d.servizi[id]; });
           cur.splice(i, 1);
-        } else cur.push(nome);
-        d.ambiti = cur;
+        } else cur.push(k);
+        d.ambiti = ambitiScelti(cur, gruppi);
         saveDraft(d);
         render();
       }
@@ -769,14 +808,14 @@
       data.servizi.forEach(function (s) { byId[s.id] = s; });
       var tolti = Object.keys(d0.servizi || {}).filter(function (id) { return !byId[id]; });
       if (tolti.length) { tolti.forEach(function (id) { delete d0.servizi[id]; }); saveDraft(d0); }
-      var amb = d0.ambiti.filter(function (a) { return data.ambiti.some(function (x) { return x.nome === a; }); });
+      var amb = ambitiScelti(d0.ambiti, gruppiAmbiti(data));
       var ui = serviziUI(data, box, { modo: 'scelta', onChange: riepilogo });
       var parts = [el('p', { class: 'hint', text: 'Spunta i servizi da includere e inserisci gli importi. Potrai rifinire tutto nella pagina Preventivo.' })];
       if (tolti.length) parts.push(el('p', { class: 'avviso', text: 'Il catalogo è stato aggiornato: ' + tolti.length +
         (tolti.length === 1 ? ' servizio scelto non è più disponibile ed è stato tolto.' : ' servizi scelti non sono più disponibili e sono stati tolti.') }));
       amb.forEach(function (a) {
-        parts.push(el('div', { class: 'amb-gruppo' }, [el('h2', { class: 'amb-titolo', text: a })].concat(
-          data.servizi.filter(function (s) { return s.ambito === a; }).map(ui.card))));
+        parts.push(el('div', { class: 'amb-gruppo', 'data-ambito': a }, [el('h2', { class: 'amb-titolo', text: a })].concat(
+          data.servizi.filter(function (s) { return chiaveServizio(s) === a; }).map(ui.card))));
       });
       parts.push(riep);
       box.replaceChildren.apply(box, parts);

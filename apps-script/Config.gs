@@ -13,7 +13,7 @@
  *   OTP_TTL_MIN           validità codice OTP in minuti (default 10)
  *   SESSION_TTL_MIN       durata sessione in minuti, rinnovata a ogni chiamata (default 240, max 360)
  */
-var APP_VERSION = '1.3.0';
+var APP_VERSION = '1.4.0';
 
 /**
  * Valori ammessi nelle tendine del foglio Utenti (create da "Inizializza / verifica struttura").
@@ -180,6 +180,8 @@ var PAESE_ALIAS = {
 };
 
 var DB_CATALOGO_SHEETS = ['SERVIZI', 'ATTIVITA', 'PILLAR', '_LISTE'];
+/** Fogli di DB_Catalogo facoltativi: letti se ci sono (PRACTICE lo crea il menu "Allinea practice"). */
+var DB_CATALOGO_SHEETS_OPZ = ['PRACTICE'];
 
 /**
  * Colore dei 4 pillar ufficiali (presentazioni dei pillar, pag. 2): ogni pillar è una delle 4 frecce del logo, nello
@@ -222,6 +224,52 @@ var PILLAR_DIP = {
 var PILLAR_RINOMINATI = { 'Legal & Corporate': 'Legal & Tax', 'Tax & Cross-border': 'Legal & Tax',
   'Corporate Finance': 'Strategic Advisory', 'Da definire': '' };
 var PILLAR_AGGIUNTIVI_SERVIZI = { 'RE-SUC': ['Private Wealth'], 'RE-LOC': ['Private Wealth'], 'RE-DIC': ['Private Wealth'] };
+
+/**
+ * Practice (cluster degli ambiti dentro il pillar, come l'organizzazione dello Studio; decisione di Vincenzo e del
+ * cliente del 03/12/2026, nomi dal documento "Descrizione Pillar e Linee di Servizio – Nov 2026"). Nessun Head nel
+ * portale. PRACTICE_UFFICIALI = righe del foglio PRACTICE di DB_Catalogo (creato dal menu "Allinea practice");
+ * ORDINE vale dentro il pillar. "Controllo di gestione e performance management" non è nel documento: raccoglie i
+ * servizi CF di strategia, piano e reporting finché lo Studio non decide (vedi docs/ANALISI_practice_docx.md).
+ * PRACTICE_DIP = practice di un servizio secondo il dipartimento (DIP_OWNER); PRACTICE_SERVIZI = eccezioni per ID.
+ * Il menu riempie solo SERVIZI.PRACTICE vuote e solo se la practice è dello stesso pillar del servizio: i valori già
+ * scritti (anche a mano) non si toccano. Nessuno spostamento di pillar.
+ */
+var PRACTICE_UFFICIALI = [
+  { PRACTICE: 'International Commercial Law', PILLAR: 'Legal & Tax', ORDINE: 10 },
+  { PRACTICE: 'Corporate Law', PILLAR: 'Legal & Tax', ORDINE: 20 },
+  { PRACTICE: 'Corporate Compliance', PILLAR: 'Legal & Tax', ORDINE: 30 },
+  { PRACTICE: 'Labour Law', PILLAR: 'Legal & Tax', ORDINE: 40 },
+  { PRACTICE: 'Tax', PILLAR: 'Legal & Tax', ORDINE: 50 },
+  { PRACTICE: 'Global Mobility', PILLAR: 'Legal & Tax', ORDINE: 60 },
+  { PRACTICE: 'Customs Law', PILLAR: 'Legal & Tax', ORDINE: 70 },
+  { PRACTICE: 'Real Estate – Legal & Tax', PILLAR: 'Legal & Tax', ORDINE: 80 },
+  { PRACTICE: 'Succession & Estate Planning', PILLAR: 'Legal & Tax', ORDINE: 90 },
+  { PRACTICE: 'International Litigation and Arbitration', PILLAR: 'Legal & Tax', ORDINE: 100 },
+  { PRACTICE: 'M&A', PILLAR: 'Strategic Advisory', ORDINE: 10 },
+  { PRACTICE: 'Special Situations', PILLAR: 'Strategic Advisory', ORDINE: 20 },
+  { PRACTICE: 'Organization & People', PILLAR: 'Strategic Advisory', ORDINE: 30 },
+  { PRACTICE: 'Real Estate Investment & Development', PILLAR: 'Strategic Advisory', ORDINE: 40 },
+  { PRACTICE: 'Controllo di gestione e performance management', PILLAR: 'Strategic Advisory', ORDINE: 50 },
+  { PRACTICE: 'Private Wealth & Estate Planning', PILLAR: 'Private Wealth', ORDINE: 10 },
+  { PRACTICE: 'Wealth Transition & Capital Deployment', PILLAR: 'Private Wealth', ORDINE: 20 },
+  { PRACTICE: 'AI & Digital Governance', PILLAR: 'Tech & Law', ORDINE: 10 },
+  { PRACTICE: 'Data Governance & Cybersecurity', PILLAR: 'Tech & Law', ORDINE: 20 },
+  { PRACTICE: 'Digital Business & Technology Contracts', PILLAR: 'Tech & Law', ORDINE: 30 }
+];
+var PRACTICE_DIP = {
+  ICL: 'International Commercial Law', CL: 'Corporate Law', TAX: 'Tax', TP: 'Tax', GM: 'Global Mobility',
+  RE: 'Real Estate – Legal & Tax', LIT: 'International Litigation and Arbitration', LAB: 'Labour Law',
+  CF: 'M&A', SSI: 'Special Situations', OPE: 'Organization & People'
+  // CNT: diviso tra Corporate Compliance (Legal & Tax) e le practice di Tech & Law → si assegna servizio per servizio
+};
+var PRACTICE_SERVIZI = {
+  'ICL-CTE': 'International Litigation and Arbitration', 'TAX-DOG': 'Customs Law', 'RE-SUC': 'Succession & Estate Planning',
+  'CF-PDE': 'Special Situations', 'CF-BNK': 'Special Situations', 'CF-RIO': 'Special Situations',
+  'CF-GEN': 'Organization & People', 'CF-FOR': 'Organization & People',
+  'CF-STR': 'Controllo di gestione e performance management', 'CF-BP': 'Controllo di gestione e performance management',
+  'CF-RPT': 'Controllo di gestione e performance management', 'CF-BIL': 'Controllo di gestione e performance management'
+};
 
 /** Id del tema del pillar (chiave di PILLAR_TEMI) o '' se il pillar non è uno dei 4 ufficiali. */
 function temaPillar_(nome) {
@@ -311,8 +359,11 @@ var CATALOGO_COLS = {
   ATTIVITA: ['ID_ATTIVITA', 'ID_SERVIZIO', 'SEQ', 'COD_LIBRERIA', 'ATTIVITA', 'QUANDO', 'CONDIZIONE_DRIVER', 'QTA_STD', 'UNITA',
     'ORE_MIN', 'ORE_MAX', 'RUOLO', 'GG_MIN', 'GG_MAX', 'MILESTONE_FATT', 'TERZI', 'TEMPLATE', 'OUTPUT', 'TESTO_FONTE_EFFORT',
     'TESTO_FONTE_ELAPSED', 'FONTE', 'NOTE', 'CHECK'],
-  PILLAR: ['PILLAR', 'DESCRIZIONE', 'TIPO', 'ORDINE', 'ATTIVO', 'N_SERVIZI']
+  PILLAR: ['PILLAR', 'DESCRIZIONE', 'TIPO', 'ORDINE', 'ATTIVO', 'N_SERVIZI'],
+  PRACTICE: ['PRACTICE', 'PILLAR', 'ORDINE']
 };
+/** Colonne facoltative: lette se presenti (SERVIZI.PRACTICE la aggiunge il menu "Allinea practice"). */
+var CATALOGO_COLS_OPZ = { SERVIZI: ['PRACTICE'] };
 var CATALOGO_FORMULA_COLS = ['N_ATTIVITA', 'ORE_MIN_TOT', 'ORE_MAX_TOT', 'CHECK', 'N_SERVIZI'];
 var CATALOGO_STATI_ATTIVI = ['Da validare', 'Validato'];   // R2: servizio attivo senza attività = errore
 var CATALOGO_LIVELLO = [0, 1, 2, 3, 4];

@@ -30,7 +30,7 @@ function menuPubblicaCatalogo() {
       return '• ' + x[0] + (x[1] ? ' riga ' + x[1] : '') + (x[2] ? ' ' + x[2] : '') + ': ' + x[4];
     }), ['', 'Elenco completo nel foglio Report_catalogo. Correggere DB_Catalogo e rilanciare.']).join('\n'), ui.ButtonSet.OK);
   }
-  var anteprima = buildCatalogoVersione_(v.servizi, v.attivita, v.pillar, v.liste, v.stati, '(anteprima)', v.ts);
+  var anteprima = buildCatalogoVersione_(v.servizi, v.attivita, v.pillar, v.liste, v.stati, '(anteprima)', v.ts, v.practice);
   var lista = pillarPubblici_(anteprima).map(function (p) { return '• ' + p.nome + ': ' + p.nServizi + ' servizi'; });
   var ok = ui.alert('Verifica superata', head.concat(['', 'Stati pubblicati: ' + v.stati.join(', '),
     'Servizi pubblicati: ' + anteprima.conteggi.servizi, 'Pillar visibili nel portale:'],
@@ -96,6 +96,75 @@ function allineaPillar_(piano) {
   return { backup: nome };
 }
 
+/**
+ * Menu "Allinea practice": crea il foglio PRACTICE e la colonna SERVIZI › PRACTICE e assegna la practice ai servizi
+ * che non ce l'hanno (piano in pianoAllineaPractice_, Logic.gs). Anteprima → conferma → copia di sicurezza →
+ * scrittura. Non pubblica.
+ */
+function menuAllineaPractice() {
+  var ui = SpreadsheetApp.getUi();
+  var piano;
+  try { piano = pianoAllineaPractice_(leggiDbCatalogo_()); } catch (e) {
+    return ui.alert('Catalogo non leggibile', 'DB_Catalogo: ' + String(e && e.message || e), ui.ButtonSet.OK);
+  }
+  var punti = function (l) { return l.map(function (x) { return '• ' + x; }); };
+  var segn = piano.segnalazioni.length ? ['', 'Da sistemare a mano (non bloccano):'].concat(punti(piano.segnalazioni.slice(0, 12)),
+    piano.segnalazioni.length > 12 ? ['• … altre ' + (piano.segnalazioni.length - 12)] : []) : [];
+  if (piano.errori.length) {
+    return ui.alert('Allineamento NON eseguito', ['Nessuna modifica fatta. Da sistemare prima in DB_Catalogo:']
+      .concat(punti(piano.errori.slice(0, 15))).join('\n'), ui.ButtonSet.OK);
+  }
+  if (!piano.scritture.length) {
+    return ui.alert('Practice già allineate', ['DB_Catalogo ha già il foglio PRACTICE e la colonna SERVIZI › PRACTICE: nessuna modifica.']
+      .concat(segn).join('\n'), ui.ButtonSet.OK);
+  }
+  var ok = ui.alert('Allinea practice', ['Modifiche a DB_Catalogo:'].concat(punti(piano.riepilogo), segn,
+    ['', 'Le practice già scritte in SERVIZI non si toccano. Prima di scrivere faccio una copia di sicurezza di DB_Catalogo ' +
+      'nella cartella "catalogo". Procedo?']).join('\n'), ui.ButtonSet.YES_NO);
+  if (ok !== ui.Button.YES) return;
+  var r;
+  try { r = allineaPractice_(piano); } catch (e) {
+    return ui.alert('Allineamento NON eseguito', String(e && e.message || e), ui.ButtonSet.OK);
+  }
+  ui.alert('Practice allineate', 'DB_Catalogo aggiornato. Copia di sicurezza: ' + r.backup + ' (cartella "catalogo").\n\n' +
+    'Ora lanciare "Verifica e pubblica catalogo": il portale raggruppa gli ambiti per practice solo dopo la pubblicazione.',
+    ui.ButtonSet.OK);
+}
+
+/** Esegue un piano di pianoAllineaPractice_ confermato (stesse garanzie di allineaPillar_). Ritorna {backup}. */
+function allineaPractice_(piano) {
+  var c = cfg_();
+  if (!c.CATALOGO_FOLDER_ID) throw new Error('Manca la cartella "catalogo": eseguire "Inizializza / verifica struttura".');
+  var ora = pianoAllineaPractice_(leggiDbCatalogo_());
+  if (ora.errori.length || JSON.stringify([ora.scritture, ora.convalida]) !== JSON.stringify([piano.scritture, piano.convalida])) {
+    throw new Error('DB_Catalogo è cambiato dopo l\'anteprima: nessuna modifica fatta. Rilanciare il menu.');
+  }
+  var nome = 'DB_Catalogo_backup_' + Utilities.formatDate(new Date(), 'Europe/Rome', 'yyyyMMdd-HHmmss');
+  DriveApp.getFileById(c.DB_CATALOGO_ID).makeCopy(nome, DriveApp.getFolderById(c.CATALOGO_FOLDER_ID));
+  var db = SpreadsheetApp.openById(c.DB_CATALOGO_ID);
+  piano.scritture.forEach(function (w) {
+    var sh = w.crea ? db.insertSheet(w.foglio) : db.getSheetByName(w.foglio);
+    var nc = w.col + w.valori[0].length - 1, nr = w.riga + w.valori.length - 1;
+    if (sh.getMaxColumns() < nc) sh.insertColumnsAfter(sh.getMaxColumns(), nc - sh.getMaxColumns());
+    if (sh.getMaxRows() < nr) sh.insertRowsAfter(sh.getMaxRows(), nr - sh.getMaxRows());
+    sh.getRange(w.riga, w.col, w.valori.length, w.valori[0].length).setValues(w.valori);
+    if (w.crea || w.nuovaColonna) sh.getRange(1, w.col, 1, w.valori[0].length).setFontWeight('bold');
+    if (w.crea) sh.setFrozenRows(1);
+  });
+  var cv = piano.convalida;
+  if (cv && cv.valori.length) {
+    var sv = db.getSheetByName(cv.foglio);
+    var n = Math.min(cv.righe, sv.getMaxRows() - cv.riga + 1);
+    if (n > 0) {
+      sv.getRange(cv.riga, cv.col, n, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(cv.valori, true)
+        .setAllowInvalid(true).setHelpText('Practice del foglio PRACTICE, dello stesso pillar del servizio').build());
+    }
+  }
+  SpreadsheetApp.flush();
+  log_('INFO', 'catalogo.allineaPractice', '', piano.riepilogo.join(' | ') + ' · copia ' + nome);
+  return { backup: nome };
+}
+
 // ------------------------------------------------------------------ verifica e pubblicazione
 /** Valori dei fogli di DB_Catalogo (eccezione se il file o un foglio non è raggiungibile). */
 function leggiDbCatalogo_() {
@@ -105,6 +174,10 @@ function leggiDbCatalogo_() {
     var sh = db.getSheetByName(n);
     if (!sh) throw new Error('manca il foglio ' + n);
     out[n] = sh.getDataRange().getValues();
+  });
+  DB_CATALOGO_SHEETS_OPZ.forEach(function (n) {
+    var sh = db.getSheetByName(n);
+    if (sh) out[n] = sh.getDataRange().getValues();
   });
   return out;
 }
@@ -117,14 +190,15 @@ function verificaCatalogo_() {
   var ts = Utilities.formatDate(new Date(), 'Europe/Rome', 'yyyy-MM-dd HH:mm');
   var vals;
   try { vals = leggiDbCatalogo_(); } catch (e) { return { erroreLettura: 'DB_Catalogo: ' + String(e && e.message || e) }; }
-  var s = catSheetRows_(vals.SERVIZI, CATALOGO_COLS.SERVIZI);
+  var s = catSheetRows_(vals.SERVIZI, CATALOGO_COLS.SERVIZI, CATALOGO_COLS_OPZ.SERVIZI);
   var a = catSheetRows_(vals.ATTIVITA, CATALOGO_COLS.ATTIVITA);
   var p = catSheetRows_(vals.PILLAR, CATALOGO_COLS.PILLAR);
-  var bad = [['SERVIZI', s], ['ATTIVITA', a], ['PILLAR', p]].filter(function (x) { return x[1].error; });
+  var q = vals.PRACTICE ? catSheetRows_(vals.PRACTICE, CATALOGO_COLS.PRACTICE) : { rows: null };
+  var bad = [['SERVIZI', s], ['ATTIVITA', a], ['PILLAR', p], ['PRACTICE', q]].filter(function (x) { return x[1].error; });
   if (bad.length) return { erroreLettura: bad.map(function (x) { return 'Foglio ' + x[0] + ': ' + x[1].error; }).join('\n') };
   var liste = catListe_(vals._LISTE);
   var stati = parseStatiPubblicabili_(param_('stati_pubblicabili'));
-  var v = validateCatalogo_(s.rows, a.rows, p.rows, liste);
+  var v = validateCatalogo_(s.rows, a.rows, p.rows, liste, { rows: q.rows, colonna: s.opz.indexOf('PRACTICE') >= 0 });
   stati.forEach(function (x) {
     if ((liste.liste.STATO || []).indexOf(x) < 0) {
       v.errori.push(['Parametri', '', 'stati_pubblicabili', 'R5', "Stato non previsto in _LISTE: '" + x + "'"]);
@@ -132,7 +206,7 @@ function verificaCatalogo_() {
   });
   writeReportCatalogo_(ts, v.errori, v.avvisi);
   log_(v.errori.length ? 'WARN' : 'INFO', 'catalogo.verifica', '', 'errori ' + v.errori.length + ', avvisi ' + v.avvisi.length);
-  return { ts: ts, servizi: s.rows, attivita: a.rows, pillar: p.rows, liste: liste, stati: stati,
+  return { ts: ts, servizi: s.rows, attivita: a.rows, pillar: p.rows, practice: q.rows || [], liste: liste, stati: stati,
     errori: v.errori, avvisi: v.avvisi };
 }
 
@@ -142,7 +216,7 @@ function pubblicaCatalogo_(v) {
   var folderId = cfg_().CATALOGO_FOLDER_ID;
   if (!folderId) throw new Error('Manca la cartella "catalogo": eseguire "Inizializza / verifica struttura".');
   var versione = Utilities.formatDate(new Date(), 'Europe/Rome', 'yyyyMMdd-HHmmss');
-  var cat = buildCatalogoVersione_(v.servizi, v.attivita, v.pillar, v.liste, v.stati, versione, v.ts);
+  var cat = buildCatalogoVersione_(v.servizi, v.attivita, v.pillar, v.liste, v.stati, versione, v.ts, v.practice);
   var file = DriveApp.getFolderById(folderId).createFile('catalogo_' + versione + '.json', JSON.stringify(cat), 'application/json');
   setParams_({ catalogo_file_id: file.getId(), versione_catalogo: versione });
   putCatalogoCache_(cat);

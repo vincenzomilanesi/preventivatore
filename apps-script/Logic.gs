@@ -664,21 +664,24 @@ function catIsNum_(v) { return typeof v === 'number' && isFinite(v); }
  * Righe di un foglio del catalogo come oggetti (solo le colonne attese), con _row = numero di riga del foglio.
  * Si saltano le righe vuote nelle colonne non formula. Colonne mancanti → {error}.
  */
-function catSheetRows_(values, cols) {
+function catSheetRows_(values, cols, opz) {
   var hdr = (values[0] || []).map(function (x) { return String(x === null ? '' : x).trim(); });
   var missing = cols.filter(function (c) { return hdr.indexOf(c) < 0; });
   if (missing.length) return { error: 'colonne mancanti: ' + missing.join(', ') };
+  // colonne facoltative (CATALOGO_COLS_OPZ): lette solo se l'intestazione c'è; `opz` del risultato = quelle trovate
+  var presenti = (opz || []).filter(function (c) { return hdr.indexOf(c) >= 0 && cols.indexOf(c) < 0; });
+  var tutte = cols.concat(presenti);
   var rows = [];
   for (var i = 1; i < values.length; i++) {
     var d = {}, any = false;
-    cols.forEach(function (c) {
+    tutte.forEach(function (c) {
       var j = hdr.indexOf(c);
       d[c] = catClean_(values[i][j]);
       if (d[c] !== null && CATALOGO_FORMULA_COLS.indexOf(c) < 0) any = true;
     });
     if (any) { d._row = i + 1; rows.push(d); }
   }
-  return { rows: rows };
+  return { rows: rows, opz: presenti };
 }
 
 /**
@@ -724,7 +727,7 @@ function catStr_(v) { return v === null || v === undefined ? 'None' : String(v);
  * Validatore (porting di validate.validate): ritorna {errori, avvisi}, ciascuno lista di
  * [foglio, riga, id, regola, messaggio]. `liste` è il risultato di catListe_.
  */
-function validateCatalogo_(servizi, attivita, pillars, liste) {
+function validateCatalogo_(servizi, attivita, pillars, liste, practice) {
   var E = [], W = [];
   var e = function (a, b, c, d, m) { E.push([a, b, c, d, m]); };
   var w = function (a, b, c, d, m) { W.push([a, b, c, d, m]); };
@@ -745,6 +748,19 @@ function validateCatalogo_(servizi, attivita, pillars, liste) {
     if (!has('SINO', p.ATTIVO)) e('PILLAR', r, n, 'R5', "ATTIVO fuori dominio: '" + catStr_(p.ATTIVO) + "'");
   });
   Object.keys(pil).forEach(function (n) { uso[n] = 0; });
+  // ---------------- PRACTICE (facoltativo: `practice` = {rows: righe del foglio o null, colonna: SERVIZI.PRACTICE presente})
+  // Senza foglio e senza colonna nessuna regola: stesso risultato di scripts/validate.py.
+  var prc = {}, usaPrc = !!(practice && (practice.rows || practice.colonna));
+  ((practice && practice.rows) || []).forEach(function (p) {
+    var n = p.PRACTICE, r = p._row;
+    if (!n) { e('PRACTICE', r, '', 'R3', 'Nome practice vuoto'); return; }
+    if (own.call(prc, n)) { e('PRACTICE', r, n, 'R3', 'Practice duplicata (anche riga ' + prc[n]._row + ')'); return; }
+    prc[n] = p;
+    if (String(n).indexOf(CATALOGO_PILLAR_SEP) >= 0) e('PRACTICE', r, n, 'R5', "Il nome non può contenere '" + CATALOGO_PILLAR_SEP + "'");
+    if (!p.PILLAR) e('PRACTICE', r, n, 'R5', 'PILLAR obbligatorio');
+    else if (!own.call(pil, p.PILLAR)) e('PRACTICE', r, n, 'R5', "PILLAR non presente nel foglio PILLAR: '" + p.PILLAR + "'");
+    if (p.ORDINE !== null && !catIsNum_(p.ORDINE)) e('PRACTICE', r, n, 'R4', 'ORDINE deve essere un numero');
+  });
   // ---------------- SERVIZI
   var seen = {};
   var domini = [['ENTITA', 'ENTITA'], ['VENDIBILITA', 'VENDIBILITA'], ['NATURA', 'NATURA'], ['MODELLO_PREZZO', 'MODELLO_PREZZO'],
@@ -782,7 +798,14 @@ function validateCatalogo_(servizi, attivita, pillars, liste) {
     ['ROUND_INCLUSI', 'PRATICHE_ANNO'].forEach(function (c) {
       if (s[c] !== null && (!catIsNum_(s[c]) || s[c] < 0)) e('SERVIZI', r, sid, 'R4', c + ' deve essere un numero ≥ 0');
     });
+    if (usaPrc && s.PRACTICE !== null && s.PRACTICE !== undefined) {
+      if (!own.call(prc, s.PRACTICE)) e('SERVIZI', r, sid, 'R5', "PRACTICE non presente nel foglio PRACTICE: '" + s.PRACTICE + "'");
+      else if (s.PILLAR && prc[s.PRACTICE].PILLAR !== s.PILLAR) {
+        e('SERVIZI', r, sid, 'R5', "PRACTICE '" + s.PRACTICE + "' è del pillar " + catStr_(prc[s.PRACTICE].PILLAR) + ', il servizio di ' + s.PILLAR);
+      }
+    }
     if (s.STATO !== 'Disattivo') {
+      if (usaPrc && (s.PRACTICE === null || s.PRACTICE === undefined)) w('SERVIZI', r, sid, 'W', 'PRACTICE mancante (il servizio compare in "Altri servizi")');
       if (!s.AMBITO) w('SERVIZI', r, sid, 'W', 'AMBITO mancante');
       if (!s.DESCRIZIONE_PREVENTIVO) w('SERVIZI', r, sid, 'W', 'Descrizione per il preventivo mancante');
       if (!s.MODELLO_PREZZO) w('SERVIZI', r, sid, 'W', 'Modello di prezzo da definire');
@@ -948,6 +971,111 @@ function pianoAllineaPillar_(vals) {
   return { errori: E, segnalazioni: N, riepilogo: R, scritture: E.length ? [] : W };
 }
 
+/**
+ * Piano del menu "Allinea practice" (PRACTICE_UFFICIALI, PRACTICE_DIP, PRACTICE_SERVIZI) sui valori getValues() di
+ * DB_Catalogo {SERVIZI, PILLAR, PRACTICE (assente se il foglio non c'è)}. Non scrive nulla.
+ * Ritorna {errori, segnalazioni, riepilogo, scritture: [{foglio, riga, col, valori, crea?, nuovaColonna?}], convalida}.
+ * Scritture: foglio PRACTICE (creato, oppure solo le practice ufficiali mancanti in fondo: le righe esistenti non si
+ * toccano), SERVIZI › PRACTICE (colonna aggiunta in fondo se manca; si riempiono solo le celle vuote, con la practice
+ * della mappa e solo se è dello stesso pillar del servizio). convalida = menu a tendina della colonna (valori del
+ * foglio PRACTICE). Pillar ufficiali assenti dal foglio PILLAR → errore (prima "Allinea pillar ufficiali").
+ * Già allineato → nessuna scrittura.
+ */
+function pianoAllineaPractice_(vals) {
+  var E = [], N = [], W = [], R = [];
+  var own = Object.prototype.hasOwnProperty;
+  var txt = function (v) { return v === null || v === undefined ? '' : String(v).trim(); };
+  var hdr = function (row) { return (row || []).map(txt); };
+  var cols = ['PRACTICE', 'PILLAR', 'ORDINE'];
+  var riga = function (p) { return cols.map(function (c) { return p[c]; }); };
+  var ordineUff = PRACTICE_UFFICIALI.map(function (p) { return p.PRACTICE; });
+  var conta = function (o) {
+    return Object.keys(o).sort(function (a, b) { return ordineUff.indexOf(a) - ordineUff.indexOf(b); })
+      .map(function (k) { return k + ' ' + o[k]; }).join(', ');
+  };
+  // ---------------- PILLAR: i pillar delle practice devono esistere
+  var P = vals.PILLAR || [], jPn = hdr(P[0]).indexOf('PILLAR'), pil = {};
+  if (jPn < 0) E.push('Foglio PILLAR: colonna PILLAR non trovata');
+  for (var i = 1; i < P.length && jPn >= 0; i++) if (txt(P[i][jPn])) pil[txt(P[i][jPn])] = true;
+  var mancano = [];
+  PRACTICE_UFFICIALI.forEach(function (p) { if (!pil[p.PILLAR] && mancano.indexOf(p.PILLAR) < 0) mancano.push(p.PILLAR); });
+  if (jPn >= 0 && mancano.length) E.push('Foglio PILLAR: mancano ' + mancano.join(', ') + '. Lanciare prima "Allinea pillar ufficiali".');
+  // ---------------- PRACTICE
+  var esist = {}, Q = vals.PRACTICE;
+  if (!Q) {
+    W.push({ foglio: 'PRACTICE', crea: true, riga: 1, col: 1, valori: [cols].concat(PRACTICE_UFFICIALI.map(riga)) });
+    var perP = {};
+    PRACTICE_UFFICIALI.forEach(function (p) { esist[p.PRACTICE] = p.PILLAR; perP[p.PILLAR] = (perP[p.PILLAR] || 0) + 1; });
+    R.push('PRACTICE: foglio nuovo con ' + PRACTICE_UFFICIALI.length + ' practice (' +
+      Object.keys(perP).map(function (k) { return k + ' ' + perP[k]; }).join(', ') + ')');
+  } else {
+    var hq = hdr(Q[0]);
+    if (cols.some(function (c, j) { return hq[j] !== c; })) E.push('Foglio PRACTICE: le colonne A:C devono essere ' + cols.join(', '));
+    else {
+      var last = 1;
+      for (var q = 1; q < Q.length; q++) {
+        if (cols.some(function (c, j) { return txt(Q[q][j]) !== ''; })) last = q + 1;
+        if (txt(Q[q][0])) esist[txt(Q[q][0])] = txt(Q[q][1]);
+      }
+      var nuove = PRACTICE_UFFICIALI.filter(function (p) { return !own.call(esist, p.PRACTICE); });
+      PRACTICE_UFFICIALI.forEach(function (p) {
+        if (own.call(esist, p.PRACTICE) && esist[p.PRACTICE] !== p.PILLAR) {
+          N.push("Foglio PRACTICE: '" + p.PRACTICE + "' è sotto " + (esist[p.PRACTICE] || '(vuoto)') + ' (previsto ' + p.PILLAR + '), lasciata com\'è');
+        }
+      });
+      if (nuove.length) {
+        W.push({ foglio: 'PRACTICE', riga: last + 1, col: 1, valori: nuove.map(riga) });
+        R.push('PRACTICE: aggiunte ' + nuove.map(function (p) { return p.PRACTICE; }).join(', '));
+        nuove.forEach(function (p) { esist[p.PRACTICE] = p.PILLAR; });
+      }
+    }
+  }
+  // ---------------- SERVIZI › PRACTICE
+  var S = vals.SERVIZI || [], hs = hdr(S[0]), conv = null;
+  var jId = hs.indexOf('ID_SERVIZIO'), jP = hs.indexOf('PILLAR'), jD = hs.indexOf('DIP_OWNER'), jPr = hs.indexOf('PRACTICE');
+  if (jId < 0 || jP < 0 || jD < 0) {
+    E.push('Foglio SERVIZI: mancano colonne tra ID_SERVIZIO, PILLAR, DIP_OWNER');
+  } else {
+    var colV = [], lastS = 1, nuovi = 0, per = {};
+    for (var k = 1; k < S.length; k++) {
+      var r = S[k], id = txt(r[jId]), pi = txt(r[jP]), dip = txt(r[jD]), cur = jPr >= 0 ? txt(r[jPr]) : '';
+      if (id) lastS = k + 1;
+      var map = own.call(PRACTICE_SERVIZI, id) ? PRACTICE_SERVIZI[id] : own.call(PRACTICE_DIP, dip) ? PRACTICE_DIP[dip] : '';
+      if (!id || cur) {
+        if (id && cur && !own.call(esist, cur)) N.push(id + ": practice '" + cur + "' non presente nel foglio PRACTICE");
+        else if (id && cur && map && map !== cur) N.push(id + ": practice '" + cur + "' lasciata (la mappa indica '" + map + "')");
+        colV.push([cur]);
+        continue;
+      }
+      if (!map) { N.push(id + ': dipartimento ' + (dip || '(vuoto)') + ' senza practice in mappa, da assegnare a mano'); colV.push(['']); continue; }
+      if (esist[map] !== pi) {
+        N.push(id + ": practice '" + map + "' è di " + (esist[map] || '(assente)') + ', il servizio di ' + (pi || '(vuoto)') + ': non assegnata');
+        colV.push(['']);
+        continue;
+      }
+      colV.push([map]);
+      nuovi++;
+      per[map] = (per[map] || 0) + 1;
+    }
+    colV = colV.slice(0, lastS - 1);
+    var c = jPr >= 0 ? jPr + 1 : hs.length + 1;
+    if (jPr < 0) {
+      W.push({ foglio: 'SERVIZI', riga: 1, col: c, nuovaColonna: true, valori: [['PRACTICE']].concat(colV) });
+      R.push('SERVIZI: nuova colonna PRACTICE (colonna ' + c + ')');
+    } else if (nuovi) {
+      W.push({ foglio: 'SERVIZI', riga: 2, col: c, valori: colV });
+    }
+    if (nuovi) R.push('SERVIZI › PRACTICE: ' + nuovi + (nuovi === 1 ? ' servizio (' : ' servizi (') + conta(per) + ')');
+    conv = { foglio: 'SERVIZI', riga: 2, col: c, righe: Math.max(lastS - 1, 1) + 300,
+      valori: Object.keys(esist).sort(function (a, b) {
+        var ia = ordineUff.indexOf(a), ib = ordineUff.indexOf(b);
+        return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib) || (a < b ? -1 : 1);
+      }) };
+  }
+  var ok = !E.length && W.length;
+  return { errori: E, segnalazioni: N, riepilogo: R, scritture: ok ? W : [], convalida: ok ? conv : null };
+}
+
 /** "Da validare;Validato" → ['Da validare', 'Validato'] (vuoto → valore di default). */
 function parseStatiPubblicabili_(v) {
   var l = catSplitPillars_(v);
@@ -959,7 +1087,7 @@ function parseStatiPubblicabili_(v) {
  * servizi pubblicabili (STATO in `stati`) con totali ricalcolati, loro attività, dipartimenti (per gli head),
  * ambiti. `servizi`/`attivita`/`pillars` sono righe già validate (nessun errore bloccante).
  */
-function buildCatalogoVersione_(servizi, attivita, pillars, liste, stati, versione, pubblicatoIl) {
+function buildCatalogoVersione_(servizi, attivita, pillars, liste, stati, versione, pubblicatoIl, practice) {
   var clean = function (o, cols) {
     var r = {};
     cols.forEach(function (c) { if (CATALOGO_FORMULA_COLS.indexOf(c) < 0) r[c] = o[c] === undefined ? null : o[c]; });
@@ -978,6 +1106,7 @@ function buildCatalogoVersione_(servizi, attivita, pillars, liste, stati, versio
   var srv = pub.map(function (s) {
     var o = clean(s, CATALOGO_COLS.SERVIZI), t = tot[s.ID_SERVIZIO] || [0, 0, 0];
     o.PILLAR_AGGIUNTIVI = catSplitPillars_(s.PILLAR_AGGIUNTIVI);
+    o.PRACTICE = s.PRACTICE === undefined ? null : s.PRACTICE;
     o.N_ATTIVITA = t[0];
     o.ORE_MIN_TOT = Math.round(t[1] * 100) / 100;
     o.ORE_MAX_TOT = Math.round(t[2] * 100) / 100;
@@ -991,10 +1120,19 @@ function buildCatalogoVersione_(servizi, attivita, pillars, liste, stati, versio
       SERVIZI: srv.filter(function (s) { return s.PILLAR === p.PILLAR || s.PILLAR_AGGIUNTIVI.indexOf(p.PILLAR) >= 0; })
         .map(function (s) { return s.ID_SERVIZIO; }) };
   });
+  // practice (foglio PRACTICE, facoltativo) nell'ordine pillar → ORDINE → nome
+  var pOrd = {};
+  pil.forEach(function (p, i) { pOrd[p.PILLAR] = i; });
+  var prc = (practice || []).filter(function (p) { return p.PRACTICE; }).map(function (p) {
+    return { PRACTICE: p.PRACTICE, PILLAR: p.PILLAR || '', ORDINE: catIsNum_(p.ORDINE) ? p.ORDINE : null };
+  }).sort(function (a, b) {
+    var x = a.PILLAR in pOrd ? pOrd[a.PILLAR] : 999, y = b.PILLAR in pOrd ? pOrd[b.PILLAR] : 999;
+    return x - y || (a.ORDINE === null ? 999 : a.ORDINE) - (b.ORDINE === null ? 999 : b.ORDINE) || (a.PRACTICE < b.PRACTICE ? -1 : 1);
+  });
   return {
     versione: versione, pubblicato_il: pubblicatoIl, stati_pubblicabili: stati,
     conteggi: { servizi_catalogo: servizi.length, servizi: srv.length, attivita: att.length },
-    pillar: pil, servizi: srv, attivita: att, dipartimenti: liste.dipartimenti, ambiti: liste.liste.AMBITO || []
+    pillar: pil, practice: prc, servizi: srv, attivita: att, dipartimenti: liste.dipartimenti, ambiti: liste.liste.AMBITO || []
   };
 }
 
@@ -1008,6 +1146,10 @@ function pillarPubblici_(cat) {
 /**
  * Passi Ambito e Servizi: servizi pubblicati di un pillar (origine o PILLAR_AGGIUNTIVI), con attività, dipartimento
  * e head. Solo i campi che servono al portale: niente FONTE, NOTE, testi originali delle schede.
+ * `ambiti` = elenco piatto per nome (portale fino alla 1.3); `gruppi` = ambiti raggruppati per practice:
+ * [{practice, pillar, ambiti: [{nome, nServizi}]}], prima le practice del pillar (ORDINE), poi quelle di altri pillar
+ * (servizi condivisi con PILLAR_AGGIUNTIVI, sotto la practice di origine), in fondo practice '' (servizi senza
+ * practice o catalogo pubblicato prima delle practice).
  * Ritorna null se il pillar non è tra quelli visibili (pillarPubblici_).
  */
 function serviziPillar_(cat, pillar) {
@@ -1019,12 +1161,15 @@ function serviziPillar_(cat, pillar) {
   cat.attivita.forEach(function (a) { (att[a.ID_SERVIZIO] = att[a.ID_SERVIZIO] || []).push(a); });
   var num = function (v) { return catIsNum_(v) ? v : null; };
   var txt = function (v) { return v === null || v === undefined ? '' : String(v); };
+  var prc = {};
+  (cat.practice || []).forEach(function (x, i) { prc[x.PRACTICE] = { pillar: x.PILLAR, ord: i }; });
   var srv = cat.servizi.filter(function (s) { return p.SERVIZI.indexOf(s.ID_SERVIZIO) >= 0; }).map(function (s) {
     var d = dip[s.DIP_OWNER] || {};
     var mod = s.MODALITA_AMMESSE === 'Entrambe' || !s.MODALITA_AMMESSE ? ['Corpo', 'T&M'] : [s.MODALITA_AMMESSE];
     var list = (att[s.ID_SERVIZIO] || []).slice().sort(function (a, b) { return (num(a.SEQ) || 0) - (num(b.SEQ) || 0); });
     return {
-      id: s.ID_SERVIZIO, nome: txt(s.SERVIZIO), ambito: txt(s.AMBITO) || 'Altri servizi', descrizione: txt(s.DESCRIZIONE_PREVENTIVO),
+      id: s.ID_SERVIZIO, nome: txt(s.SERVIZIO), ambito: txt(s.AMBITO) || 'Altri servizi',
+      practice: s.PRACTICE && prc[s.PRACTICE] ? String(s.PRACTICE) : '', descrizione: txt(s.DESCRIZIONE_PREVENTIVO),
       incluso: txt(s.INCLUSO), escluso: txt(s.ESCLUSO), modalita: mod, entita: txt(s.ENTITA), unita: txt(s.UNITA_PREZZO),
       dip: txt(s.DIP_OWNER), dipNome: txt(d.NOME), head: txt(d.HEAD), oreMin: s.ORE_MIN_TOT, oreMax: s.ORE_MAX_TOT,
       attivita: list.map(function (a) {
@@ -1033,12 +1178,26 @@ function serviziPillar_(cat, pillar) {
       })
     };
   }).sort(function (a, b) { return a.ambito.localeCompare(b.ambito, 'it') || a.nome.localeCompare(b.nome, 'it'); });
-  var amb = {};
-  srv.forEach(function (s) { amb[s.ambito] = (amb[s.ambito] || 0) + 1; });
+  var amb = {}, grp = {};
+  srv.forEach(function (s) {
+    amb[s.ambito] = (amb[s.ambito] || 0) + 1;
+    var g = grp[s.practice] || (grp[s.practice] = {});
+    g[s.ambito] = (g[s.ambito] || 0) + 1;
+  });
+  var rango = function (k) {
+    if (!k) return [2, 0];
+    return [prc[k].pillar === pillar ? 0 : 1, prc[k].ord];
+  };
+  var conta = function (o) {
+    return Object.keys(o).sort(function (a, b) { return a.localeCompare(b, 'it'); }).map(function (k) { return { nome: k, nServizi: o[k] }; });
+  };
   return {
     versione: cat.versione, pillar: pillar,
-    ambiti: Object.keys(amb).sort(function (a, b) { return a.localeCompare(b, 'it'); })
-      .map(function (k) { return { nome: k, nServizi: amb[k] }; }),
+    ambiti: conta(amb),
+    gruppi: Object.keys(grp).sort(function (a, b) {
+      var x = rango(a), y = rango(b);
+      return x[0] - y[0] || x[1] - y[1];
+    }).map(function (k) { return { practice: k, pillar: k ? prc[k].pillar : '', ambiti: conta(grp[k]) }; }),
     servizi: srv
   };
 }

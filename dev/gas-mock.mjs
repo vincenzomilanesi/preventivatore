@@ -152,7 +152,8 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
       newDataValidation: dvBuilder,
       openById: (id) => {
         if (!catalogo || id !== props.DB_CATALOGO_ID) throw new Error('not found');
-        return { getSheetByName: (n) => (catalogo[n] ? sheetObj(n, catalogo) : null) };
+        return { getSheetByName: (n) => (catalogo[n] ? sheetObj(n, catalogo) : null),
+          insertSheet: (n) => { if (catalogo[n]) throw new Error('foglio già esistente: ' + n); catalogo[n] = []; return sheetObj(n, catalogo); } };
       },
       flush() {},
       // finestre del menu: registrate in `alerts`; le risposte YES_NO si prendono da `answers` (default YES)

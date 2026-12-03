@@ -3,9 +3,9 @@
 Repo di progetto (Blue Star Advice). Contesto completo: `docs/HANDOFF_Configuratore_Preventivi_Bacciardi.md`.
 Flusso utente concordato e punti aperti: `docs/SPEC_flusso_configuratore.md`.
 
-Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HANDOFF_2026-12-02c.md`** (v1.3.0, menu "Allinea pillar ufficiali"; aperti: pillar secondari, `docs/SPEC_pillar_secondari.md`); prima `docs/HANDOFF_2026-12-02b.md` (colori per pillar, permessi aperti) e `docs/HANDOFF_2026-12-02.md`.
+Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HANDOFF_2026-12-03.md`** (v1.4.0, Practice: foglio `PRACTICE`, menu "Allinea practice", passo Ambito a blocchi per practice; aperti: pillar secondari, `docs/SPEC_pillar_secondari.md`); prima `docs/HANDOFF_2026-12-02c.md` (v1.3.0, "Allinea pillar ufficiali"), `docs/HANDOFF_2026-12-02b.md` (colori per pillar, permessi aperti) e `docs/HANDOFF_2026-12-02.md`.
 
-## Stato al 02/12/2026 (notte, v1.3.0)
+## Stato al 03/12/2026 (v1.4.0 pronta sul ramo)
 
 | Area | Stato |
 |---|---|
@@ -13,6 +13,7 @@ Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HAN
 | v1: bozze sul server, pagina unica, PDF, numerazione N/AAAA con Rev, stati, blocco, storico, tabella Preventivi con filtri e CSV, Cestino | **online (1.0.2)** |
 | v1.1: colori per pillar (Legal & Tax azzurro, Strategic Advisory verde, Private Wealth rosso, Tech & Law giallo) in portale e PDF | **online** (02/12); catalogo allineato ai 4 pillar ufficiali con la 1.3.0 → i preventivi nuovi sono colorati |
 | v1.3: menu "Allinea pillar ufficiali" (DB_Catalogo ai 4 pillar: mappa dipartimenti, Private Wealth su RE-SUC/LOC/DIC, copia di sicurezza) | **online** (1.3.0, 02/12; catalogo `20261202-213137`) |
+| v1.4: livello **Practice** (19 practice del documento dello Studio + "Controllo di gestione e performance management"): foglio `PRACTICE`, colonna `SERVIZI.PRACTICE`, menu "Allinea practice", passo Ambito a blocchi Practice › Ambito | **sul ramo, da caricare** (`docs/HANDOFF_2026-12-03.md`) |
 | v1.2: tutti vedono e modificano tutti i preventivi; gerarchia riattivabile con il parametro `permessi_gerarchia` = Sì | **online** (1.2.0, 02/12) |
 | Pillar secondari nel preventivo (principale + secondari con i loro ambiti/servizi) | **in analisi** (`docs/SPEC_pillar_secondari.md`) |
 | Cliente nuovo dal portale, export Excel | da fare (`docs/HANDOFF_2026-12-02.md` §7) |
@@ -75,6 +76,10 @@ rigenerare sovrascriverebbe le modifiche.
 - **PILLAR** (foglio visibile, gestito dall'admin): pillar dipartimentali + pillar **trasversali** per i preventivi
   multi-dipartimento. Ogni servizio ha un pillar di origine (`SERVIZI.PILLAR`, menu dal foglio PILLAR) e può
   comparire in altri pillar tramite `SERVIZI.PILLAR_AGGIUNTIVI` (nomi separati da `;`, controllati dal validatore).
+- **PRACTICE** (foglio facoltativo, dalla 1.4.0; creato dal menu "Allinea practice"): `PRACTICE`, `PILLAR`, `ORDINE`.
+  `SERVIZI.PRACTICE` (menu dal foglio) raggruppa gli ambiti nel portale; la practice deve essere del pillar di origine
+  del servizio (errore), vuota = avviso. Senza foglio né colonna il catalogo funziona come prima (ambiti piatti).
+  Nel preventivo l'ambito è salvato come `Practice › Ambito`.
 - `MODALITA_AMMESSE` (Corpo / T&M / Entrambe): cosa può scegliere l'utente nel preventivo. Oggi tutto “Entrambe”.
 - Formule solo COUNTIF(S)/SUMIFS/IF/ISNUMBER, convalide su intervalli, nessuna macro: funziona in Excel e Google Sheets.
   Il file non ha valori in cache: Excel/Sheets ricalcolano all'apertura.

@@ -12,6 +12,7 @@ function onOpen() {
     .addItem('Importa anagrafiche (eLibra o HubSpot)', 'menuImportaHubspot')
     .addItem('Verifica e pubblica catalogo', 'menuPubblicaCatalogo')
     .addItem('Allinea pillar ufficiali', 'menuAllineaPillar')
+    .addItem('Allinea practice', 'menuAllineaPractice')
     .addSeparator()
     .addItem('Dati di prova (utente test)', 'menuDatiProva')
     .addToUi();
