@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guida al Preventivatore – Bacciardi Partners</title>
+<style>
+/*__FONTS__*/
+:root{
+  --navy:#222838; --navy2:#2e3650; --teal:#1f7f86; --pin:#c62828; --ink:#222739; --mut:#5b6275; --line:#d9dce3; --bg:#f3f4f7;
+  --fai:#2765A7; --leggi:#1D9F4E; --opz:#E8892B; --att:#C9A000;
+  --ease:cubic-bezier(.65,.05,.25,1);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:Manrope,"Segoe UI",system-ui,-apple-system,sans-serif;color:var(--ink);background:var(--bg);font-size:15px;line-height:1.45}
+button{font:inherit;cursor:pointer}
+
+/* ---------- testata */
+.top{background:var(--navy);color:#fff;padding:18px 32px 16px;display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+.top h1{margin:0;font-size:28px;font-weight:700;letter-spacing:-.01em}
+.top p{margin:4px 0 0;color:#c6cad6;font-size:14.5px}
+.top .tit{flex:1 1 520px}
+.caps{display:flex;gap:10px;flex-wrap:wrap}
+.cap{background:var(--teal);color:#fff;border:0;border-radius:3px;padding:11px 18px;font-weight:600;font-size:15px;opacity:.55;transition:opacity .3s,transform .3s}
+.cap.on{opacity:1;transform:translateY(-1px);box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.cap:hover{opacity:.9}
+.attesa{background:#fff6dc;border-bottom:1px solid #ecd9a0;color:#5a4800;padding:9px 32px;font-size:14px;display:flex;gap:10px;align-items:center}
+.attesa b{color:#3d3100}
+.clessidra{display:inline-block;width:16px;height:16px;border:2px solid #b08b00;border-radius:50%;border-top-color:transparent;animation:gira 1.2s linear infinite;flex:none}
+@keyframes gira{to{transform:rotate(360deg)}}
+
+/* ---------- schede delle scene */
+.tabs{display:flex;gap:6px;padding:14px 32px 0;flex-wrap:wrap;align-items:flex-end}
+.tabs .sep{width:1px;height:26px;background:var(--line);margin:0 6px}
+.tab{border:1px solid var(--line);background:#fff;color:var(--mut);border-radius:3px;padding:6px 11px;font-size:13.5px;font-weight:600;position:relative;overflow:hidden}
+.tab.on{color:#fff;background:var(--navy);border-color:var(--navy)}
+.tab.vista::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--teal)}
+
+/* ---------- tavola: schede | schermo | schede */
+.board{position:relative;display:grid;grid-template-columns:minmax(230px,300px) minmax(0,1fr) minmax(230px,300px);gap:34px;padding:18px 32px 10px;align-items:start}
+.col{display:flex;flex-direction:column;gap:12px;padding-top:58px;position:relative;z-index:2}
+.nota{position:relative;background:#fff;border:1px solid var(--line);border-left:6px solid var(--c);padding:11px 14px 12px 16px;cursor:pointer;
+  transition:transform .45s var(--ease),box-shadow .45s,opacity .45s;opacity:.92}
+.col.r .nota{border-left-width:1px;border-right:6px solid var(--c)}
+.nota h3{margin:0 0 4px;font-size:16.5px;color:var(--c2,var(--ink));font-weight:700}
+.nota p{margin:0;color:#3c4253;font-size:14px}
+.nota .num{position:absolute;top:-11px;width:26px;height:26px;border-radius:50%;background:var(--pin);color:#fff;font-weight:700;font-size:13px;
+  display:grid;place-items:center;box-shadow:0 0 0 2px #fff}
+.col.l .nota .num{right:-13px}
+.col.r .nota .num{left:-13px}
+.board.fuoco .nota{opacity:.38}
+.board.fuoco .nota.on{opacity:1;transform:scale(1.035);box-shadow:0 10px 28px rgba(20,30,60,.18)}
+.nota.on .num{animation:pulsa 1.4s ease-out infinite}
+.t-fai{--c:var(--fai)} .t-leggi{--c:var(--leggi)} .t-opz{--c:var(--opz)} .t-att{--c:var(--att)}
+
+.centro{min-width:0;position:relative;z-index:1}
+.scena-tit{display:flex;align-items:baseline;gap:12px;margin:0 0 4px}
+.scena-tit h2{margin:0;font-size:22px}
+.scena-tit .cnt{color:var(--mut);font-size:13px;font-weight:600}
+.intro{margin:0 0 12px;color:var(--mut);font-size:14.5px;min-height:21px}
+.frame{background:#fff;border:1px solid #cfd3dc;border-radius:6px;box-shadow:0 14px 40px rgba(20,30,60,.13);overflow:hidden}
+.bar{height:30px;background:#eceef2;border-bottom:1px solid #d9dce3;display:flex;align-items:center;gap:6px;padding:0 12px}
+.bar i{width:10px;height:10px;border-radius:50%;background:#d0d3da}
+.bar span{margin-left:12px;background:#fff;border-radius:3px;font-size:11.5px;color:#7a8092;padding:2px 10px;flex:0 1 330px}
+.vp{position:relative;overflow:hidden;background:#f4f4f4;height:520px}
+.layer{position:absolute;left:0;top:0;transform-origin:0 0;transition:transform 1s var(--ease)}
+.layer img{display:block;user-select:none;-webkit-user-drag:none}
+.pin{position:absolute;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;background:var(--pin);color:#fff;font-weight:700;font-size:13.5px;
+  display:grid;place-items:center;box-shadow:0 0 0 2.5px #fff,0 3px 8px rgba(0,0,0,.3);cursor:pointer;transition:transform 1s var(--ease),opacity .4s;z-index:3}
+.pin.on{animation:pulsa 1.4s ease-out infinite}
+@keyframes pulsa{0%{box-shadow:0 0 0 2.5px #fff,0 0 0 2.5px rgba(198,40,40,.6)}70%{box-shadow:0 0 0 2.5px #fff,0 0 0 16px rgba(198,40,40,0)}100%{box-shadow:0 0 0 2.5px #fff,0 0 0 16px rgba(198,40,40,0)}}
+.hl{position:absolute;border:3px solid var(--pin);border-radius:4px;background:rgba(198,40,40,.06);opacity:0;transition:opacity .5s,left 1s var(--ease),top 1s var(--ease),width 1s var(--ease),height 1s var(--ease);pointer-events:none;z-index:2}
+.board.fuoco .hl{opacity:1}
+.velo{position:absolute;inset:0;pointer-events:none;background:rgba(20,26,40,0);transition:background .6s;z-index:1}
+.cursore{position:absolute;left:0;top:0;width:26px;height:26px;z-index:5;pointer-events:none;transition:transform 1.05s var(--ease),opacity .4s;opacity:0}
+.cursore.vis{opacity:1}
+.ripple{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:3px solid var(--fai);opacity:0;pointer-events:none;z-index:4}
+.ripple.go{animation:ripple .7s ease-out}
+@keyframes ripple{from{opacity:.9;transform:scale(.2)}to{opacity:0;transform:scale(1.5)}}
+
+.ctrl{display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}
+.ctrl button{border:1px solid #c9cdd6;background:#fff;border-radius:3px;padding:7px 13px;font-weight:600;font-size:14px;color:var(--ink)}
+.ctrl button.pri{background:var(--navy);border-color:var(--navy);color:#fff;min-width:118px}
+.ctrl button:hover{border-color:var(--navy)}
+.prog{flex:1 1 140px;height:5px;background:#dde0e7;border-radius:3px;overflow:hidden;min-width:100px}
+.prog i{display:block;height:100%;width:0;background:var(--teal)}
+.ctrl small{color:var(--mut);font-size:12.5px}
+
+svg.fili{position:absolute;left:0;top:0;pointer-events:none;z-index:3;overflow:visible}
+svg.fili path{fill:none;stroke:var(--pin);stroke-width:1.3;opacity:.55;transition:opacity .35s}
+svg.fili path.on{stroke-width:2.4;opacity:1}
+.board.fuoco svg.fili path{opacity:0}
+.board.fuoco svg.fili path.on{opacity:1}
+svg.fili circle{fill:var(--pin)}
+
+.legenda{display:flex;gap:22px;flex-wrap:wrap;padding:6px 32px 28px;color:var(--mut);font-size:13px}
+.legenda span{display:flex;align-items:center;gap:7px}
+.legenda b{display:inline-block;width:22px;height:12px;border-left:5px solid var(--c);background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line);border-right:1px solid var(--line)}
+.legenda .stampa{margin-left:auto;border:1px solid #c9cdd6;background:#fff;border-radius:3px;padding:5px 12px;font-weight:600;color:var(--ink)}
+
+@media (max-width:1060px){
+  .board{grid-template-columns:1fr;gap:14px;padding:14px 16px}
+  .centro{order:-1}
+  .col{padding-top:0}
+  svg.fili{display:none}
+  .col.r .nota{border-right-width:1px;border-left:6px solid var(--c)}
+  .col.r .nota .num,.col.l .nota .num{left:-13px;right:auto}
+  .top,.tabs,.attesa,.legenda{padding-left:16px;padding-right:16px}
+}
+
+/* ---------- versione da stampare (PDF): una pagina A4 orizzontale per scena */
+.stampa-box{position:absolute;left:-40000px;top:0;width:1122px}
+.pg{position:relative;width:1122px;height:793px;overflow:hidden;background:#fff;padding:0 26px 18px;display:flex;flex-direction:column}
+.pg-top{background:var(--navy);color:#fff;margin:0 -26px 14px;padding:12px 26px;display:flex;align-items:center;gap:16px}
+.pg-top h2{margin:0;font-size:21px;flex:1}
+.pg-top .chip{background:var(--teal);color:#fff;font-size:12px;font-weight:600;padding:5px 10px;border-radius:3px}
+.pg-top .chip.off{opacity:.45}
+.pg .intro{font-size:13px;margin:0 0 8px}
+.pg-corpo{position:relative;flex:1;display:grid;grid-template-columns:262px 1fr 262px;gap:30px;align-items:center;min-height:0}
+.pg .col{padding-top:0;gap:9px}
+.pg .nota{opacity:1;padding:8px 11px 9px 13px}
+.pg .nota h3{font-size:14px;margin-bottom:2px}
+.pg .nota p{font-size:11.5px;line-height:1.38}
+.pg .nota .num{width:22px;height:22px;font-size:11.5px;top:-9px}
+.pg .col.l .nota .num{right:-11px}
+.pg .col.r .nota .num{left:-11px}
+.pg-img{position:relative;justify-self:center;border:1px solid #cfd3dc;box-shadow:0 6px 18px rgba(20,30,60,.12)}
+.pg-img img{display:block;width:100%;height:100%}
+.pg-img .pin{width:22px;height:22px;margin:-11px 0 0 -11px;font-size:11.5px;box-shadow:0 0 0 2px #fff}
+.pg-img .box{position:absolute;border:2px solid var(--pin);border-radius:3px;opacity:.75}
+.pg-piede{display:flex;justify-content:space-between;color:var(--mut);font-size:10.5px;margin-top:8px}
+.pg svg.fili path{opacity:.8;stroke-width:1.2}
+.cop{justify-content:center}
+.cop h1{font-size:40px;margin:0 0 8px;color:var(--navy)}
+.cop .sub{font-size:17px;color:var(--mut);margin:0 0 30px}
+.cop .passi{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-bottom:26px}
+.cop .passi div{border-top:5px solid var(--teal);background:var(--bg);padding:14px 16px;font-size:13.5px}
+.cop .passi b{display:block;font-size:17px;margin-bottom:6px}
+.cop .box-att{background:#fff6dc;border:1px solid #ecd9a0;padding:12px 16px;font-size:13.5px;color:#4a3c00;margin-bottom:22px}
+.cop .leg{display:flex;gap:26px;font-size:13px;color:var(--mut)}
+.cop .leg span{display:flex;gap:8px;align-items:center}
+.cop .leg b{display:inline-block;width:22px;height:12px;border-left:5px solid var(--c);border:1px solid var(--line);border-left:5px solid var(--c)}
+
+@page{size:A4 landscape;margin:0}
+@media print{
+  body{background:#fff}
+  .schermo{display:none!important}
+  .stampa-box{position:static;width:auto}
+  .pg{page-break-after:always;break-after:page}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<div class="schermo">
+  <header class="top">
+    <div class="tit">
+      <h1>Come si prepara un preventivo — Preventivatore</h1>
+      <p>Bacciardi Partners · guida per chi usa il portale la prima volta: segui i numeri, la guida si muove da sola (o usa le frecce ← →)</p>
+    </div>
+    <nav class="caps" id="caps"></nav>
+  </header>
+  <div class="attesa"><span class="clessidra" aria-hidden="true"></span>
+    <span><b>Pazienza di 5–10 secondi.</b> Il portale gira su un'infrastruttura a costo zero: accesso, salvataggi, caricamento dei servizi ed emissione
+    possono richiedere qualche secondo. Attendi la scritta <b>"Salvato"</b> prima di chiudere o cambiare pagina.</span></div>
+  <nav class="tabs" id="tabs" aria-label="Scene della guida"></nav>
+  <section class="board" id="board">
+    <div class="col l" id="colL"></div>
+    <div class="centro">
+      <div class="scena-tit"><h2 id="sTit"></h2><span class="cnt" id="sCnt"></span></div>
+      <p class="intro" id="sIntro"></p>
+      <div class="frame">
+        <div class="bar"><i></i><i></i><i></i><span>Preventivatore · Bacciardi Partners</span></div>
+        <div class="vp" id="vp">
+          <div class="layer" id="layer"><img id="img" alt=""><div class="hl" id="hl"></div></div>
+          <div class="ripple" id="ripple"></div>
+          <svg class="cursore" id="cur" viewBox="0 0 26 26" aria-hidden="true"><path d="M4 2 L4 21 L9 16.5 L12.5 24 L15.8 22.6 L12.4 15.2 L19 15.2 Z" fill="#fff" stroke="#222838" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        </div>
+      </div>
+      <div class="ctrl">
+        <button type="button" id="bPrev" title="Indietro (←)">←</button>
+        <button type="button" class="pri" id="bPlay" title="Avvia o ferma (spazio)">❚❚ Pausa</button>
+        <button type="button" id="bNext" title="Avanti (→)">→</button>
+        <button type="button" id="bTutto" title="Vedi tutti i numeri della schermata">Panoramica</button>
+        <div class="prog"><i id="prog"></i></div>
+        <small id="pos"></small>
+      </div>
+    </div>
+    <div class="col r" id="colR"></div>
+    <svg class="fili" id="fili"></svg>
+  </section>
+  <div class="legenda">
+    <span class="t-fai"><b></b>da fare</span><span class="t-leggi"><b></b>da leggere / controllare</span>
+    <span class="t-opz"><b></b>facoltativo</span><span class="t-att"><b></b>attenzione</span>
+    <button type="button" class="stampa" id="bStampa">Stampa / salva in PDF</button>
+  </div>
+</div>
+<div class="stampa-box" id="stampa"></div>
+
+<script>
+(function () {
+  'use strict';
+  var SCENE = /*__SCENE__*/[];
+  var CAPITOLI = /*__CAPITOLI__*/{};
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+  var SVGNS = 'http://www.w3.org/2000/svg';
+
+  // posizione del numero: a sinistra dell'elemento, a metà altezza
+  function pinXY(n) { var r = n.r; return { x: Math.max(16, r[0] - 17), y: r[1] + Math.min(r[3] / 2, 22) }; }
+
+  // schede a sinistra o a destra secondo la posizione del numero, poi bilanciate
+  function lati(sc) {
+    var L = [], R = [];
+    sc.note.forEach(function (n) { (pinXY(n).x + n.r[2] / 2 < sc.w / 2 ? L : R).push(n); });
+    var dist = function (n) { return Math.abs(pinXY(n).x + n.r[2] / 2 - sc.w / 2); };
+    while (Math.abs(L.length - R.length) > 1) {
+      var da = L.length > R.length ? L : R, a = da === L ? R : L;
+      da.sort(function (x, y) { return dist(x) - dist(y); });
+      a.push(da.shift());
+    }
+    var byY = function (x, y) { return pinXY(x).y - pinXY(y).y; };
+    return { L: L.sort(byY), R: R.sort(byY) };
+  }
+
+  function notaEl(n) {
+    var d = el('div', 'nota t-' + n.t);
+    d.appendChild(el('span', 'num', String(n.n)));
+    d.appendChild(el('h3', '', n.h));
+    d.appendChild(el('p', '', n.p));
+    return d;
+  }
+
+  // curva dal bordo interno della scheda al numero sullo schermo
+  function filo(svg, ax, ay, bx, by, on) {
+    var p = document.createElementNS(SVGNS, 'path');
+    var mx = (ax + bx) / 2;
+    p.setAttribute('d', 'M' + ax + ' ' + ay + ' C ' + mx + ' ' + ay + ', ' + mx + ' ' + by + ', ' + bx + ' ' + by);
+    if (on) p.setAttribute('class', 'on');
+    svg.appendChild(p);
+    var c = document.createElementNS(SVGNS, 'circle');
+    c.setAttribute('cx', ax); c.setAttribute('cy', ay); c.setAttribute('r', on ? 3.5 : 2.5);
+    if (on) c.setAttribute('class', 'on');
+    svg.appendChild(c);
+    return p;
+  }
+
+  // ============================================================ versione a schermo
+  var st = { s: 0, n: -1, play: true, timer: null, t0: 0, dur: 0 };
+  var pins = [], cards = [], vista = {};
+  var board = $('board'), vp = $('vp'), layer = $('layer'), img = $('img'), hl = $('hl'), cur = $('cur'), fili = $('fili');
+  var view = { s: 1, tx: 0, ty: 0 };
+
+  function costruisciNav() {
+    var caps = $('caps');
+    Object.keys(CAPITOLI).forEach(function (k) {
+      var b = el('button', 'cap', k + ' · ' + CAPITOLI[k]);
+      b.type = 'button'; b.dataset.cap = k;
+      b.onclick = function () { utente(); vai(SCENE.findIndex(function (s) { return String(s.cap) === k; }), -1); };
+      caps.appendChild(b);
+    });
+    var tabs = $('tabs'), prev = null;
+    SCENE.forEach(function (sc, i) {
+      if (prev !== null && prev !== sc.cap) tabs.appendChild(el('span', 'sep'));
+      prev = sc.cap;
+      var b = el('button', 'tab', sc.tab);
+      b.type = 'button'; b.onclick = function () { utente(); vai(i, -1); };
+      tabs.appendChild(b);
+    });
+  }
+
+  function montaScena() {
+    var sc = SCENE[st.s];
+    $('sTit').textContent = sc.titolo;
+    $('sIntro').textContent = sc.intro;
+    img.src = sc.src; img.width = sc.w; img.height = sc.h;
+    var colL = $('colL'), colR = $('colR');
+    colL.replaceChildren(); colR.replaceChildren();
+    layer.querySelectorAll('.pin').forEach(function (p) { p.remove(); });
+    pins = []; cards = [];
+    var lt = lati(sc);
+    [['L', colL], ['R', colR]].forEach(function (x) {
+      lt[x[0]].forEach(function (n) {
+        var c = notaEl(n); c.dataset.lato = x[0];
+        c.onclick = function () { utente(); vai(st.s, n.n - 1); };
+        x[1].appendChild(c); cards[n.n - 1] = c;
+      });
+    });
+    sc.note.forEach(function (n, i) {
+      var p = el('div', 'pin', String(n.n)), q = pinXY(n);
+      p.style.left = q.x + 'px'; p.style.top = q.y + 'px';
+      p.onclick = function () { utente(); vai(st.s, i); };
+      layer.appendChild(p); pins[i] = p;
+    });
+    document.querySelectorAll('.tab').forEach(function (t, i) { t.classList.toggle('on', i === st.s); });
+    document.querySelectorAll('.cap').forEach(function (c) { c.classList.toggle('on', c.dataset.cap === String(sc.cap)); });
+    vista[st.s] = true;
+    document.querySelectorAll('.tab').forEach(function (t, i) { t.classList.toggle('vista', !!vista[i] && i !== st.s); });
+    dimensiona(true);
+  }
+
+  // altezza del riquadro: tutta la schermata se ci sta, altrimenti al massimo ~70% della finestra
+  function dimensiona(subito) {
+    var sc = SCENE[st.s], W = vp.clientWidth;
+    var top = vp.getBoundingClientRect().top + window.scrollY;
+    var H = Math.round(Math.min(sc.h * W / sc.w, Math.max(330, window.innerHeight - top - 64)));
+    vp.style.height = H + 'px';
+    inquadra(subito);
+  }
+
+  function inquadra(subito) {
+    var sc = SCENE[st.s], W = vp.clientWidth, H = vp.clientHeight;
+    var s0 = Math.min(W / sc.w, H / sc.h), s, cx, cy;
+    if (st.n < 0) { s = s0; cx = sc.w / 2; cy = sc.h / 2; }
+    else {
+      var r = sc.note[st.n].r;
+      var want = Math.min(W * 0.72 / r[2], H * 0.62 / r[3]);
+      s = Math.max(s0, Math.min(Math.max(want, s0 * 1.12, W / sc.w * 0.9), s0 * 2.6, 1.35));
+      cx = r[0] + r[2] / 2 - 10; cy = r[1] + r[3] / 2;
+    }
+    var tx = W / 2 - cx * s, ty = H / 2 - cy * s;
+    var lim = function (t, dimV, dimI) { return dimI <= dimV ? (dimV - dimI) / 2 : Math.min(0, Math.max(dimV - dimI, t)); };
+    tx = lim(tx, W, sc.w * s); ty = lim(ty, H, sc.h * s);
+    view = { s: s, tx: tx, ty: ty };
+    layer.style.transition = subito ? 'none' : '';
+    layer.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + s + ')';
+    pins.forEach(function (p, i) {
+      p.style.transition = subito ? 'none' : '';
+      p.style.transform = 'scale(' + (1 / s) + ')';
+      p.classList.toggle('on', i === st.n);
+    });
+    cards.forEach(function (c, i) { c.classList.toggle('on', i === st.n); });
+    board.classList.toggle('fuoco', st.n >= 0);
+    if (st.n >= 0) {
+      var r2 = sc.note[st.n].r, pad = 5;
+      hl.style.left = (r2[0] - pad) + 'px'; hl.style.top = (r2[1] - pad) + 'px';
+      hl.style.width = (r2[2] + pad * 2) + 'px'; hl.style.height = (r2[3] + pad * 2) + 'px';
+      hl.style.borderWidth = (3 / s) + 'px';
+      // il cursore va sull'elemento (al centro della sua parte sinistra)
+      var px = tx + (r2[0] + Math.min(r2[2] * 0.5, 60)) * s, py = ty + (r2[1] + r2[3] * 0.55) * s;
+      cur.classList.add('vis');
+      cur.style.transform = 'translate(' + px + 'px,' + py + 'px)';
+      clearTimeout(st.rip);
+      if (sc.note[st.n].t === 'fai') st.rip = setTimeout(function () {
+        var rp = $('ripple'); rp.style.left = px + 'px'; rp.style.top = py + 'px';
+        rp.classList.remove('go'); void rp.offsetWidth; rp.classList.add('go');
+      }, subito ? 0 : 1050);
+    } else {
+      cur.classList.remove('vis');
+    }
+    seguiFili(subito ? 0 : 1100);
+  }
+
+  // i fili seguono i numeri mentre lo schermo si muove
+  function disegnaFili() {
+    var B = board.getBoundingClientRect(), V = vp.getBoundingClientRect();
+    fili.setAttribute('width', B.width); fili.setAttribute('height', B.height);
+    fili.replaceChildren();
+    if (window.innerWidth <= 1060) return;
+    cards.forEach(function (c, i) {
+      var p = pins[i]; if (!p) return;
+      var P = p.getBoundingClientRect(), C = c.getBoundingClientRect();
+      var bx = P.left + P.width / 2 - B.left, by = P.top + P.height / 2 - B.top;
+      var fuori = P.left + P.width / 2 < V.left || P.left + P.width / 2 > V.right || P.top + P.height / 2 < V.top || P.top + P.height / 2 > V.bottom;
+      if (fuori) return;
+      var left = c.dataset.lato === 'L';
+      var ax = (left ? C.right : C.left) - B.left, ay = C.top + 22 - B.top;
+      bx += left ? -12 : 12;
+      filo(fili, ax, ay, bx, by, i === st.n);
+    });
+  }
+  var rafFino = 0;
+  function seguiFili(ms) {
+    var avvia = !rafFino || performance.now() > rafFino;
+    rafFino = performance.now() + ms + 60;
+    if (!avvia) return;
+    (function loop() { disegnaFili(); if (performance.now() < rafFino) requestAnimationFrame(loop); else rafFino = 0; })();
+  }
+
+  // ---- sequenza
+  function durata() {
+    if (st.n < 0) return 3200;
+    var n = SCENE[st.s].note[st.n];
+    return Math.min(9000, Math.max(4600, 2600 + (n.h.length + n.p.length) * 32));
+  }
+  function vai(s, n) {
+    var cambia = s !== st.s || !img.src;
+    st.s = (s + SCENE.length) % SCENE.length; st.n = n;
+    if (cambia) montaScena(); else inquadra(false);
+    var sc = SCENE[st.s];
+    $('sCnt').textContent = 'scena ' + (st.s + 1) + ' di ' + SCENE.length;
+    $('pos').textContent = st.n < 0 ? 'panoramica · ' + sc.note.length + ' punti' : 'punto ' + (st.n + 1) + ' di ' + sc.note.length;
+    programma();
+  }
+  function avanti() { var sc = SCENE[st.s]; if (st.n < sc.note.length - 1) vai(st.s, st.n + 1); else vai(st.s + 1, -1); }
+  function indietro() { if (st.n >= 0) vai(st.s, st.n - 1); else { var p = (st.s - 1 + SCENE.length) % SCENE.length; vai(p, SCENE[p].note.length - 1); } }
+  function programma() {
+    clearTimeout(st.timer);
+    var bar = $('prog');
+    bar.style.transition = 'none'; bar.style.width = '0';
+    if (!st.play) return;
+    st.dur = durata();
+    void bar.offsetWidth;
+    bar.style.transition = 'width ' + st.dur + 'ms linear'; bar.style.width = '100%';
+    st.timer = setTimeout(avanti, st.dur);
+  }
+  function setPlay(v) { st.play = v; $('bPlay').textContent = v ? '❚❚ Pausa' : '▶ Riproduci'; programma(); }
+  function utente() { if (st.play) setPlay(false); }
+
+  $('bPlay').onclick = function () { setPlay(!st.play); };
+  $('bNext').onclick = function () { utente(); avanti(); };
+  $('bPrev').onclick = function () { utente(); indietro(); };
+  $('bTutto').onclick = function () { utente(); vai(st.s, -1); };
+  $('bStampa').onclick = function () { window.print(); };
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight') { utente(); avanti(); }
+    else if (e.key === 'ArrowLeft') { utente(); indietro(); }
+    else if (e.key === ' ') { e.preventDefault(); setPlay(!st.play); }
+    else if (e.key === 'Escape') { utente(); vai(st.s, -1); }
+  });
+  var rz; window.addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(function () { dimensiona(true); }, 120); });
+
+  // ============================================================ versione da stampare
+  function pagine() {
+    var box = $('stampa');
+    var chips = function (cap) {
+      return Object.keys(CAPITOLI).map(function (k) { return '<span class="chip' + (String(cap) === k ? '' : ' off') + '">' + k + ' · ' + CAPITOLI[k] + '</span>'; }).join('');
+    };
+    var cop = el('div', 'pg cop');
+    cop.innerHTML = '<h1>Come si prepara un preventivo</h1><p class="sub">Preventivatore Bacciardi Partners · guida per chi usa il portale la prima volta</p>' +
+      '<div class="passi"><div><b>1 · Accedi e trova</b>E-mail dello Studio e codice di 6 cifre; l\'elenco Preventivi è il punto di partenza.</div>' +
+      '<div><b>2 · Compila i 4 passi</b>Pillar, Cliente, Ambito, Servizi: scegli, spunta e scrivi gli importi.</div>' +
+      '<div><b>3 · Emetti e gestisci</b>Controlla la pagina del preventivo, emetti il PDF, segna l\'esito.</div></div>' +
+      '<div class="box-att"><b>Pazienza di 5–10 secondi.</b> Il portale gira su un\'infrastruttura a costo zero: accesso, salvataggi, caricamenti ed emissione possono ' +
+      'richiedere qualche secondo. Non serve premere "Salva": attendi la scritta "Salvato" prima di chiudere o cambiare pagina.</div>' +
+      '<div class="leg"><span class="t-fai"><b></b>da fare</span><span class="t-leggi"><b></b>da leggere / controllare</span><span class="t-opz"><b></b>facoltativo</span><span class="t-att"><b></b>attenzione</span></div>';
+    box.appendChild(cop);
+    var dopo = [];
+    SCENE.forEach(function (sc, i) {
+      var pg = el('div', 'pg');
+      pg.innerHTML = '<div class="pg-top"><h2>' + sc.titolo + '</h2>' + chips(sc.cap) + '</div><p class="intro">' + sc.intro + '</p>';
+      var corpo = el('div', 'pg-corpo'), L = el('div', 'col l'), R = el('div', 'col r');
+      var lt = lati(sc), cardsP = [];
+      lt.L.forEach(function (n) { var c = notaEl(n); c.dataset.lato = 'L'; L.appendChild(c); cardsP[n.n - 1] = c; });
+      lt.R.forEach(function (n) { var c = notaEl(n); c.dataset.lato = 'R'; R.appendChild(c); cardsP[n.n - 1] = c; });
+      // immagine contenuta in 470 × 640
+      var s = Math.min(470 / sc.w, 640 / sc.h);
+      var fig = el('div', 'pg-img'); fig.style.width = Math.round(sc.w * s) + 'px'; fig.style.height = Math.round(sc.h * s) + 'px';
+      var im = el('img'); im.src = sc.src; im.alt = ''; fig.appendChild(im);
+      var pinsP = [];
+      sc.note.forEach(function (n, j) {
+        var b = el('div', 'box'); b.style.left = (n.r[0] - 3) * s + 'px'; b.style.top = (n.r[1] - 3) * s + 'px';
+        b.style.width = (n.r[2] + 6) * s + 'px'; b.style.height = (n.r[3] + 6) * s + 'px'; fig.appendChild(b);
+        var q = pinXY(n), p = el('div', 'pin', String(n.n));
+        p.style.left = Math.max(12, q.x * s) + 'px'; p.style.top = q.y * s + 'px'; fig.appendChild(p); pinsP[j] = p;
+      });
+      corpo.appendChild(L); corpo.appendChild(fig); corpo.appendChild(R);
+      var svg = document.createElementNS(SVGNS, 'svg'); svg.setAttribute('class', 'fili'); corpo.appendChild(svg);
+      pg.appendChild(corpo);
+      pg.appendChild(el('div', 'pg-piede', '<span>Guida al Preventivatore · Bacciardi Partners</span><span>' + (i + 2) + ' / ' + (SCENE.length + 1) + '</span>'));
+      box.appendChild(pg);
+      dopo.push(function () {
+        var B = corpo.getBoundingClientRect();
+        svg.setAttribute('width', B.width); svg.setAttribute('height', B.height);
+        cardsP.forEach(function (c, j) {
+          var P = pinsP[j].getBoundingClientRect(), C = c.getBoundingClientRect(), left = c.dataset.lato === 'L';
+          filo(svg, (left ? C.right : C.left) - B.left, C.top + 18 - B.top, P.left + P.width / 2 - B.left + (left ? -10 : 10), P.top + P.height / 2 - B.top, false);
+        });
+      });
+    });
+    var fatto = function () { dopo.forEach(function (f) { f(); }); document.documentElement.dataset.stampaPronta = '1'; };
+    (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(function () { requestAnimationFrame(fatto); });
+  }
+
+  costruisciNav();
+  img.onload = function () { dimensiona(true); };
+  vai(0, -1);
+  pagine();
+  if (/[?&]statico\b/.test(location.search)) setPlay(false);
+})();
+</script>
+</body>
+</html>

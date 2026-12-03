@@ -20,6 +20,12 @@ Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HAN
 
 Analisi della v1: `docs/SPEC_v1_preventivi.md`.
 
+**Guida utente** (03/12/2026, v1.4.0): `docs/guida/Guida_Preventivatore.html` (interattiva, animata, un solo file) e
+`docs/guida/Guida_Preventivatore.pdf` (A4 orizzontale, una pagina per scena). Si rigenera con schermate reali del
+simulatore: `DEV_PRACTICE=1 node dev/server.mjs 8787` appena avviato › `node dev/guida_cattura.cjs` ›
+`python3 -I scripts/guida_build.py .` (testi e numeri in `SCENE`, grafica in `scripts/guida_template.html`) ›
+`node dev/guida_pdf.cjs`.
+
 ## Struttura
 
 ```
