@@ -60,11 +60,12 @@ function actVerifyOtp_(p) {
   var token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
   cache.put('sess_' + token, email, cfg_().SESSION_TTL_MIN * 60);
   log_('INFO', 'auth.login', email, 'accesso');
-  return { token: token, user: user };
+  return { token: token, user: user, accesso: accessoDopoLogin_(user, token) };
 }
 
 function actLogout_(p, user, req) {
   CacheService.getScriptCache().remove('sess_' + req.token);
+  accessoLogout_(user);
   log_('INFO', 'auth.logout', user.email, '');
   return { loggedOut: true };
 }

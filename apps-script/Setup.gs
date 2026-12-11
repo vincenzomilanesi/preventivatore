@@ -14,6 +14,7 @@ function onOpen() {
     .addItem('Allinea pillar ufficiali', 'menuAllineaPillar')
     .addItem('Allinea practice', 'menuAllineaPractice')
     .addSeparator()
+    .addItem('Libera accesso (fai uscire chi è dentro)', 'menuLiberaAccesso')
     .addItem('Azzera preventivi di prova', 'menuAzzeraProve')
     .addItem('Dati di prova (utente test)', 'menuDatiProva')
     .addToUi();
@@ -157,10 +158,19 @@ function setupStructure_() {
     props.setProperty('CATALOGO_FOLDER_ID', catf.getId());
     out.push('+ cartella Drive "catalogo" creata (versioni pubblicate del catalogo)');
   }
+  out.push(installaTriggerAccessi_());
   ['ALLOWED_DOMAINS', 'DB_CATALOGO_ID'].forEach(function (k) {
     if (!props.getProperty(k)) out.push('⚠ manca la proprietà script ' + k + ' (da impostare a mano)');
   });
   return out;
+}
+
+/** Trigger a tempo "controllaAccessi" ogni minuto (lista d'attesa anche a pagine chiuse). Idempotente. */
+function installaTriggerAccessi_() {
+  var c = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'controllaAccessi'; });
+  if (c.length) return '✔ controllo accessi ogni minuto';
+  ScriptApp.newTrigger('controllaAccessi').timeBased().everyMinutes(1).create();
+  return '+ controllo accessi ogni minuto (trigger creato)';
 }
 
 /**

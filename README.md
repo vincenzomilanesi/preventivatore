@@ -3,7 +3,7 @@
 Repo di progetto (Blue Star Advice). Contesto completo: `docs/HANDOFF_Configuratore_Preventivi_Bacciardi.md`.
 Flusso utente concordato e punti aperti: `docs/SPEC_flusso_configuratore.md`.
 
-Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HANDOFF_2026-12-03.md`** (v1.4.0, Practice: foglio `PRACTICE`, menu "Allinea practice", passo Ambito a blocchi per practice; aperti: pillar secondari, `docs/SPEC_pillar_secondari.md`); prima `docs/HANDOFF_2026-12-02c.md` (v1.3.0, "Allinea pillar ufficiali"), `docs/HANDOFF_2026-12-02b.md` (colori per pillar, permessi aperti) e `docs/HANDOFF_2026-12-02.md`.
+Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HANDOFF_2026-12-11.md`** (v1.5.0: utente unico con lista d'attesa, solo Salva, velo d'attesa, azzera prove); prima `docs/HANDOFF_2026-12-03.md` (v1.4.0, Practice: foglio `PRACTICE`, menu "Allinea practice", passo Ambito a blocchi per practice; aperti: pillar secondari, `docs/SPEC_pillar_secondari.md`); prima `docs/HANDOFF_2026-12-02c.md` (v1.3.0, "Allinea pillar ufficiali"), `docs/HANDOFF_2026-12-02b.md` (colori per pillar, permessi aperti) e `docs/HANDOFF_2026-12-02.md`.
 
 ## Stato al 03/12/2026 (v1.4.0)
 
@@ -16,7 +16,9 @@ Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HAN
 | v1.4: livello **Practice** (19 practice del documento dello Studio + "Controllo di gestione e performance management"): foglio `PRACTICE`, colonna `SERVIZI.PRACTICE`, menu "Allinea practice", passo Ambito a blocchi Practice › Ambito | **online** (1.4.0, 03/12; catalogo `20261203-172830`) |
 | v1.2: tutti vedono e modificano tutti i preventivi; gerarchia riattivabile con il parametro `permessi_gerarchia` = Sì | **online** (1.2.0, 02/12) |
 | Pillar secondari nel preventivo (principale + secondari con i loro ambiti/servizi) | **in analisi** (`docs/SPEC_pillar_secondari.md`) |
-| Cliente nuovo dal portale, export Excel | da fare (`docs/HANDOFF_2026-12-02.md` §7) |
+| v1.5: utente unico con lista d'attesa, solo Salva (niente salvataggio automatico), velo d'attesa, menu "Azzera preventivi di prova" | **pronta** sul ramo `claude/awesome-clarke-s4w1bm` (`docs/HANDOFF_2026-12-11.md`) |
+| Clienti: pulizia senza P.IVA/CF, cliente nuovo, completa anagrafica, export HubSpot (tranche B di `docs/SPEC_v1_5.md`) | da fare (serve il template HubSpot) |
+| Export Excel | da fare (`docs/HANDOFF_2026-12-02.md` §7) |
 
 Analisi della v1: `docs/SPEC_v1_preventivi.md`. **Prossima versione: `docs/SPEC_v1_5.md`** (decisioni D1–D32 dell'11/12:
 utente unico con lista d'attesa, solo Salva, velo d'attesa, pulizia prove e clienti, cliente nuovo ed export HubSpot).

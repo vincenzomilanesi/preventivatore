@@ -1,7 +1,8 @@
 /**
  * Collaudo end-to-end nel browser (v1): pagina → Pages Function vera → Apps Script simulato (redirect 302 incluso),
  * con la CSP di public/_headers. Flusso: login, Pillar, Cliente, Ambito, Servizi, pagina unica del preventivo
- * (dati cliente sul documento, oggetto, sconti, note, pagamento, totali), salvataggio automatico sul server,
+ * (dati cliente sul documento, oggetto, sconti, note, pagamento, totali), salvataggio solo con "Salva" (v1.5), popup
+ * delle modifiche non salvate, velo d'attesa,
  * anteprima, emissione N/AAAA, revisione, stati, duplica, elimina, storico, blocco tra due utenti, telefono.
  * Prerequisito: node dev/server.mjs 8787 in esecuzione. Uso: node dev/test_e2e.cjs [cartella_screenshot]
  */
@@ -22,8 +23,14 @@ async function login(page, email) {
   await page.click('button[type=submit]');
   await page.waitForSelector('.stepper, .lista');
 }
-const bozza = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('prv_draft_v2') || '{}'));
-const salvato = (page) => page.waitForSelector('#syncStato:text-is("Salvato")', { timeout: 15000 });
+const bozza = (page) => page.evaluate(() => JSON.parse(sessionStorage.getItem('prv_draft_v3') || '{}'));
+/** v1.5: si salva solo con il bottone Salva. */
+const salvato = async (page) => {
+  await page.waitForSelector('#btnSalva:not([disabled])', { timeout: 15000 });
+  await page.click('#btnSalva');
+  await page.waitForSelector('#syncStato:text-is("Salvato")', { timeout: 15000 });
+};
+const righeServer = (page) => page.evaluate(() => window.PRV.api('preventivi.lista', {}).then((r) => r.data.righe.length));
 
 (async () => {
   const browser = await chromium.launch();
@@ -43,18 +50,16 @@ const salvato = (page) => page.waitForSelector('#syncStato:text-is("Salvato")', 
   t('dominio esterno rifiutato', true);
   await login(page, 'mario.rossi@test.invalid');
   t('home: 5 passi e menu', (await page.locator('.stepper li').count()) === 5 && await page.isVisible('#navLista') && await page.isVisible('#navCestino'));
-  t('versioni in piè di pagina', /web 1\.4\.0 · server 1\.4\.\d · catalogo \d{8}-\d{6}/.test(await page.textContent('#versionInfo')));
+  t('versioni in piè di pagina', /web 1\.5\.0 · server 1\.5\.\d · catalogo \d{8}-\d{6}/.test(await page.textContent('#versionInfo')));
   t('nessuna bozza prima del pillar', (await page.textContent('#wizNumero')) === 'Nuovo preventivo');
 
-  // ---- Pillar: crea la bozza sul server
+  // ---- Pillar: v1.5 → nessuna scrittura sul server finché non si preme Salva
   await page.waitForSelector('.pillar-card');
   t('3 pillar nell\'ordine del catalogo', (await page.locator('.p-nome').allTextContents()).join('|') === 'Legal & Corporate|Tax & Cross-border|Corporate Finance');
   await page.click('.pillar-card[data-pillar="Legal & Corporate"]');
-  await salvato(page);
   let bz = await bozza(page);
-  t('scelta del pillar → bozza salvata sul server (PRE-…)', /^PRE-\d{6}$/.test(bz.id || '') && bz.meta.stato === 'Bozza');
-  t('titolo con la bozza', (await page.textContent('#wizNumero')).startsWith('Bozza PRE-'));
-  const idBozza = bz.id;
+  t('scelta del pillar: nessuna bozza sul server, "Non ancora salvato", Salva attivo', !bz.id && (await righeServer(page)) === 0 &&
+    (await page.textContent('#syncStato')) === 'Non ancora salvato' && !(await page.isDisabled('#btnSalva')));
 
   // ---- Cliente
   await page.click('text=Avanti →');
@@ -81,7 +86,12 @@ const salvato = (page) => page.waitForSelector('#syncStato:text-is("Salvato")', 
   await page.fill('#oreMin-ICL-NEG', '6');
   await page.fill('#oreMax-ICL-NEG', '10');
   t('riepilogo con CPA e IVA nel passo Servizi', /Totale con CPA e IVA/.test(await page.textContent('#riepilogo')));
+  t('passi 1–4 completati: ancora niente sul server', (await righeServer(page)) === 0 && !(await bozza(page)).id);
   await salvato(page);
+  bz = await bozza(page);
+  t('Salva: bozza PRE-… sul server con tutto il contenuto', /^PRE-\d{6}$/.test(bz.id || '') && bz.meta.stato === 'Bozza' && (await righeServer(page)) === 1 &&
+    (await page.textContent('#wizNumero')).startsWith('Bozza PRE-') && await page.isDisabled('#btnSalva'));
+  const idBozza = bz.id;
 
   // ---- pagina unica
   await page.click('text=Avanti →');
@@ -114,8 +124,29 @@ const salvato = (page) => page.waitForSelector('#syncStato:text-is("Salvato")', 
   t('bozza: correzione cliente solo sul preventivo', bz.cliente.dati && bz.cliente.dati.citta === 'Fano' && Object.keys(bz.cliente.dati).length === 1);
   await page.screenshot({ path: `${OUT}/20_pagina_unica.png`, fullPage: true });
 
-  // ---- anteprima ed emissione
+  // ---- modifiche non salvate: popup all'uscita
+  await page.fill('#oggettoInterno', 'lead fiera Monaco');
+  t('modifica: "Modifiche non salvate"', (await page.textContent('#syncStato')) === 'Modifiche non salvate');
+  await page.click('#btnNuovo');
+  await page.waitForSelector('#popupUscita');
+  t('Nuovo preventivo con modifiche → popup "perdi tutte"', (await page.textContent('#popupUscita')).includes('le perdi tutte'));
+  await page.click('#uscitaAnnulla');
+  t('Annulla: si resta sul preventivo', !(await page.isVisible('#popupUscita')) && (await page.inputValue('#oggettoInterno')) === 'lead fiera Monaco');
+  await salvato(page);
+
+  // ---- anteprima ed emissione (anteprima rallentata: velo d'attesa dopo 1 s)
+  await page.route('**/api/gas', async (route) => {
+    if ((route.request().postData() || '').includes('preventivo.anteprima')) await new Promise((r) => setTimeout(r, 1800));
+    await route.continue();
+  });
   await page.click('#btnAnteprima');
+  await page.waitForSelector('#velo:not([hidden])', { timeout: 3000 });
+  await page.screenshot({ path: `${OUT}/25_velo.png` });
+  t('chiamata lenta: velo con logo e barra, pagina bloccata', await page.isVisible('#velo .velo-logo') && await page.isVisible('#velo .velo-barra') &&
+    await page.evaluate(() => document.getElementById('app').hasAttribute('inert')));
+  await page.waitForSelector('#velo', { state: 'hidden' });
+  await page.unroute('**/api/gas');
+  t('risposta arrivata: velo tolto', !(await page.evaluate(() => document.getElementById('app').hasAttribute('inert'))));
   await page.waitForSelector('.doc-frame');
   const fr = page.frameLocator('.doc-frame');
   t('anteprima BOZZA con oggetto, città corretta, note, IBAN', (await fr.locator('.bozza').count()) === 1 &&
@@ -173,7 +204,7 @@ const salvato = (page) => page.waitForSelector('#syncStato:text-is("Salvato")', 
   await page.waitForSelector('.tab-storico tbody tr');
   const sto = await page.textContent('.tab-storico');
   t('storico: emissioni, stato, modifiche campo per campo', sto.includes('emetti revisione') && sto.includes('Approvato') && sto.includes('Oggetto') &&
-    sto.includes('Servizio aggiunto') && sto.includes('Cliente – citta'));
+    sto.includes('Servizio aggiunto') && sto.includes('Cliente – citta'), sto.slice(0, 600));
   await page.screenshot({ path: `${OUT}/22_approvato.png`, fullPage: true });
 
   // ---- duplica → nuova bozza modificabile
@@ -193,10 +224,9 @@ const salvato = (page) => page.waitForSelector('#syncStato:text-is("Salvato")', 
   // ---- BPCF senza dati: emissione bloccata con rimando
   await page.click('#navNuovo');
   await page.waitForSelector('.stepper');
-  if (await page.isVisible('#btnNuovo')) { page.once('dialog', (d) => d.accept()); await page.click('#btnNuovo'); }
+  if (await page.isVisible('#btnNuovo')) await page.click('#btnNuovo');
   await page.waitForSelector('.pillar-card');
   await page.click('.pillar-card[data-pillar="Corporate Finance"]');
-  await salvato(page);
   await page.click('.stepper li:nth-child(2) button');
   await page.fill('#clienteQ', 'beta');
   await page.waitForSelector('.result');
@@ -209,6 +239,7 @@ const salvato = (page) => page.waitForSelector('#syncStato:text-is("Salvato")', 
   await page.fill('.srv-body input[id^=importo]', '5000');
   await page.click('.stepper li:nth-child(5) button');
   await page.waitForSelector('#sezStudio .ent-card');
+  await salvato(page);
   t('pagina unica: BPCF incompleta segnalata', (await page.textContent('#sezStudio')).includes('Dati incompleti'));
   t('BPCF: niente CPA nel riepilogo', !(await page.textContent('#riepilogo')).includes('CPA'));
   await page.click('#btnAnteprima');
@@ -227,10 +258,15 @@ const salvato = (page) => page.waitForSelector('#syncStato:text-is("Salvato")', 
   t('telefono: pagina unica senza scroll orizzontale', (await mobile.evaluate(() => document.documentElement.scrollWidth)) <= 390);
   await mobile.screenshot({ path: `${OUT}/23_pagina_mobile.png`, fullPage: true });
 
-  // ---- logout rilascia il blocco
+  // ---- Esci con modifiche non salvate → popup; "Esci senza salvare"
+  await page.fill('#oggetto', 'non salvato');
   await page.click('#btnLogout');
+  await page.waitForSelector('#popupUscita');
+  await page.click('#uscitaPerdi');
   await page.waitForSelector('#email');
   t('logout → login', true);
+  await login(page, 'mario.rossi@test.invalid');
+  t('rientro: sempre un preventivo nuovo vuoto', (await page.textContent('#wizNumero')) === 'Nuovo preventivo' && !(await bozza(page)).pillar);
   const r = await page.request.post(`${BASE}/api/gas`, { data: { action: 'auth.me', token: 'a'.repeat(64) } });
   t('API: token falso → SESSION_EXPIRED', (await r.json()).error === 'SESSION_EXPIRED');
   t('nessun errore JS in console (CSP compresa)', errors.length === 0, errors.slice(0, 3).join(' | '));

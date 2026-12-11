@@ -80,6 +80,10 @@ const contenuto = () => ({
   const c4 = contenuto(); c4.cliente.dati = { denominazione: 'Alfa Meccanica S.r.l. – sede Germania', citta: 'München', paese: 'Germania' };
   p = L.componiPreventivo_(cat, c4, ctx);
   t('dati cliente corretti sul preventivo, il resto dall\'anagrafica', p.cliente.denominazione.includes('Germania') && p.cliente.citta === 'München' && p.cliente.piva === '01234567897');
+  // D16 (SPEC v1.5 §3): per i clienti esteri l'IVA NON si toglie, totali identici a quelli di un cliente italiano
+  const tIt = L.componiPreventivo_(cat, contenuto(), ctx).documenti[0].totali, tEs = p.documenti[0].totali;
+  t('cliente estero: IVA 22% applicata come per l\'Italia', tEs.iva === 22 && tEs.ivaMin === tIt.ivaMin && tEs.ivaMin > 0 && tEs.totaleMin === tIt.totaleMin &&
+    /IVA 22%/.test(L.htmlPreventivo_(p, { i: 0, bozza: true })), JSON.stringify(tEs));
   const c5 = contenuto(); c5.pagamento = { SLB: { testo: 'Bonifico a 30 giorni', iban: 'IT60X0542811101000000123456' } };
   p = L.componiPreventivo_(cat, c5, ctx);
   t('pagamento per entità modificabile sul preventivo', p.documenti[0].pagamento.testo === 'Bonifico a 30 giorni' && p.errori.length === 0);

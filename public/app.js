@@ -6,9 +6,11 @@
 (function () {
   'use strict';
 
-  var WEB_VERSION = '1.4.0';
+  var WEB_VERSION = '1.5.0';
   var TOKEN_KEY = 'prv_token';        // sessionStorage: la sessione muore con la scheda
-  var DRAFT_KEY = 'prv_draft_v2';     // localStorage: copia di lavoro del preventivo aperto (il preventivo vive sul server)
+  // sessionStorage: copia di lavoro del preventivo aperto, solo in questa scheda (D26: rientrando si parte da un preventivo
+  // nuovo). Sul server il preventivo si scrive solo con "Salva" (D24).
+  var DRAFT_KEY = 'prv_draft_v3';
 
   // Passi del flusso concordato (SPEC v0.3 §1). Il login è il passo 0, fuori dallo stepper.
   var STEPS = [
@@ -46,6 +48,7 @@
     STATO_NON_AMMESSO: 'Cambio di stato non ammesso.',
     MODIFICHE_NON_EMESSE: 'Ci sono modifiche non emesse: emetti la nuova revisione prima di cambiare lo stato.',
     PREVENTIVO_TROPPO_GRANDE: 'Il preventivo è troppo grande per essere salvato: riduci note o descrizioni.',
+    POSTO_OCCUPATO: 'Il portale è in uso da un collega: sei in lista d\'attesa.',
     PILLAR_NON_DISPONIBILE: 'Il pillar scelto non è più disponibile: scegline un altro.',
     CATALOGO_NON_DISPONIBILE: 'Catalogo dei servizi non disponibile. Contatta l\'amministratore.'
   };
@@ -96,16 +99,18 @@
 
   function token() { try { return sessionStorage.getItem(TOKEN_KEY); } catch (e) { return null; } }
   function setToken(t) { try { t ? sessionStorage.setItem(TOKEN_KEY, t) : sessionStorage.removeItem(TOKEN_KEY); } catch (e) {} }
-  function loadDraft() { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)) || {}; } catch (e) { return {}; } }
-  /** Copia di lavoro nel browser; con noSync=false (default) parte anche il salvataggio sul server. */
-  function saveDraft(d, noSync) {
-    try { localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch (e) {}
-    if (!noSync) pianificaSync();
+  function loadDraft() { try { return JSON.parse(sessionStorage.getItem(DRAFT_KEY)) || {}; } catch (e) { return {}; } }
+  /** Copia di lavoro nella scheda: NON va sul server (solo "Salva"); aggiorna l'indicatore delle modifiche da salvare. */
+  function saveDraft(d) {
+    try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch (e) {}
+    aggiornaStatoSalva();
   }
+  function clearDraft() { try { sessionStorage.removeItem(DRAFT_KEY); localStorage.removeItem('prv_draft_v2'); } catch (e) {} }
 
-  // ------------------------------------------------------------------ salvataggio sul server (decisioni V7, V9)
-  // Il preventivo vive sul server (stato Bozza dalla scelta del pillar). Ogni modifica si salva da sola dopo 1,2 s;
-  // il blocco di modifica si rinnova ogni 2 minuti finché la pagina è aperta. Conflitti → sola lettura con avviso.
+  // ------------------------------------------------------------------ salvataggio sul server (SPEC v1.5 §6)
+  // Il preventivo va sul server SOLO con "Salva" (alla prima volta nasce la bozza PRE-…); niente salvataggio automatico.
+  // Uscire con modifiche non salvate chiede conferma (popup). Il blocco di modifica si rinnova ogni 2 minuti finché la
+  // pagina è aperta. Conflitti → sola lettura con avviso.
   var CAMPI_CONTENUTO = ['pillar', 'ambiti', 'cliente', 'referente', 'oggetto', 'oggettoInterno', 'servizi', 'scontoTotale', 'note', 'pagamento'];
   var sync = { timer: null, inVolo: false, ancora: false, ultimo: '', stato: '', errore: '' };
 
@@ -117,14 +122,54 @@
 
   function modificabileDraft(d) { return !d.meta || d.meta.modificabile !== false; }
 
-  function pianificaSync() {
-    clearTimeout(sync.timer);
-    var d = loadDraft();
-    if (!d.pillar || !modificabileDraft(d)) return;
-    if (JSON.stringify(contenutoDi(d)) === sync.ultimo && d.id) return;
-    statoSync('Modifiche da salvare…');
-    sync.timer = setTimeout(eseguiSync, 1200);
+  /** Ci sono modifiche nella scheda non ancora sul server? */
+  function daSalvare(d) {
+    d = d || loadDraft();
+    return !!d.pillar && modificabileDraft(d) && (!d.id || JSON.stringify(contenutoDi(d)) !== sync.ultimo);
   }
+
+  /** Indicatore e bottone Salva in testata. */
+  function aggiornaStatoSalva() {
+    var d = loadDraft(), b = document.getElementById('btnSalva');
+    var dirty = daSalvare(d);
+    if (b) b.disabled = !dirty || sync.inVolo;
+    if (sync.errore) return;
+    if (sync.inVolo) statoSync('Salvataggio…');
+    else if (dirty) statoSync(d.id ? 'Modifiche non salvate' : 'Non ancora salvato', true);
+    else statoSync(d.id ? 'Salvato' : '');
+  }
+
+  /**
+   * Prima di lasciare il preventivo (nuovo, apertura di un altro, Esci): se ci sono modifiche non salvate, popup con
+   * Salva ed esci / Esci senza salvare / Annulla. Promise<boolean>: true = si può uscire.
+   */
+  function confermaUscita(cosa) {
+    var d = loadDraft();
+    if (!daSalvare(d)) return Promise.resolve(true);
+    return new Promise(function (res) {
+      var chiudi = function (v) { ov.remove(); document.removeEventListener('keydown', esc); res(v); };
+      var esc = function (e) { if (e.key === 'Escape') chiudi(false); };
+      var bSalva = el('button', { type: 'button', class: 'primary', id: 'uscitaSalva', text: 'Salva ed esci', on: { click: function () {
+        bSalva.disabled = true;
+        salvaOra().then(function (ok) { chiudi(!!ok); });
+      } } });
+      var ov = el('div', { class: 'modale-sfondo', id: 'popupUscita' }, [el('div', { class: 'modale', role: 'alertdialog', 'aria-modal': 'true',
+        'aria-labelledby': 'uscitaTit', 'aria-describedby': 'uscitaTesto' }, [
+        el('h2', { id: 'uscitaTit', text: 'Modifiche non salvate' }),
+        el('p', { id: 'uscitaTesto', text: (d.id ? 'Le ultime modifiche a questo preventivo non sono salvate' :
+          'Questo preventivo non è mai stato salvato') + ': se ' + (cosa || 'esci') + ' senza salvare le perdi tutte.' }),
+        el('div', { class: 'modale-az' }, [bSalva,
+          el('button', { type: 'button', id: 'uscitaPerdi', class: 'link-danger', text: 'Esci senza salvare', on: { click: function () { chiudi(true); } } }),
+          el('button', { type: 'button', id: 'uscitaAnnulla', text: 'Annulla', on: { click: function () { chiudi(false); } } })])])]);
+      document.body.appendChild(ov);
+      document.addEventListener('keydown', esc);
+      bSalva.focus();
+    });
+  }
+  // chiusura o ricarica della scheda con modifiche non salvate: avviso del browser (il testo lo decide il browser)
+  window.addEventListener('beforeunload', function (e) {
+    if (state.user && daSalvare()) { e.preventDefault(); e.returnValue = ''; }
+  });
 
   /** Salva subito (prima di anteprima/emissione). Ritorna una promise che si risolve a sync finita. */
   function salvaOra() {
@@ -141,13 +186,14 @@
     var d = loadDraft();
     if (!d.pillar || !modificabileDraft(d)) return Promise.resolve(true);
     var c = contenutoDi(d), js = JSON.stringify(c);
-    if (d.id && js === sync.ultimo) { statoSync(sync.errore ? sync.stato : 'Salvato'); return Promise.resolve(true); }
+    if (d.id && js === sync.ultimo) { aggiornaStatoSalva(); return Promise.resolve(true); }
     if (sync.inVolo) { sync.ancora = true; return Promise.resolve(true); }
     sync.inVolo = true;
-    statoSync('Salvataggio…');
+    aggiornaStatoSalva();
     var p = d.id ? api('preventivo.salva', { id: d.id, versione: d.versione, contenuto: c }) : api('preventivo.crea', { contenuto: c });
     return p.then(function (r) {
       sync.inVolo = false;
+      aggiornaStatoSalva();
       var d2 = loadDraft();
       if (!r.ok) {
         if (r.error === 'BLOCCO_SCADUTO' && d.id) {        // blocco scaduto (pausa lunga): si riprende e si riprova
@@ -165,11 +211,10 @@
       }
       d2.versione = r.data.versione;
       if (r.data.daRiemettere && d2.meta) d2.meta.daRiemettere = true;
-      saveDraft(d2, true);
       sync.ultimo = js;
       sync.errore = '';
+      saveDraft(d2);
       state.verifica = { errori: r.data.errori || [], avvisi: r.data.avvisi || [] };
-      statoSync('Salvato');
       if (state.onSalvato) state.onSalvato();
       if (sync.ancora) { sync.ancora = false; return eseguiSync(); }
       return true;
@@ -188,7 +233,7 @@
     if (code === 'IN_MODIFICA' || code === 'VERSIONE_SUPERATA' || code === 'NON_MODIFICABILE' || code === 'NOT_FOUND' || code === 'FORBIDDEN') {
       d.meta = d.meta || {};
       d.meta.modificabile = false;
-      saveDraft(d, true);
+      saveDraft(d);
     }
     statoSync('Non salvato', true);
     render();
@@ -217,23 +262,86 @@
           body: JSON.stringify({ action: 'preventivo.rilascia', payload: { id: d.id }, token: token() }) });
       } catch (e) { /* niente */ }
     }
+    // chi è dentro: il posto resta 1 minuto (ricarica), poi passa al primo in coda
+    if (state.user && token()) {
+      try {
+        fetch('/api/gas', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'accesso.lascia', payload: {}, token: token() }) });
+      } catch (e) { /* niente */ }
+    }
   });
 
-  /** Chiude il preventivo corrente (rilascia il blocco) e ne inizia uno nuovo vuoto. */
-  function nuovoPreventivo() {
-    var d = loadDraft();
-    var fine = function () {
-      localStorage.removeItem(DRAFT_KEY);
-      sync.ultimo = ''; sync.errore = ''; state.verifica = null; state.documenti = null;
-      state.cliente.dettaglio = null; state.cliente.q = ''; state.catalogo.data = null;
-      go('home');
-    };
-    if (d.id && modificabileDraft(d)) return salvaOra().then(function () { return api('preventivo.rilascia', { id: d.id }); }).then(fine);
-    fine();
-    return Promise.resolve();
+  /** Svuota la copia di lavoro (nessuna chiamata al server). */
+  function azzeraLavoro() {
+    clearDraft();
+    sync.ultimo = ''; sync.errore = ''; sync.stato = ''; state.verifica = null; state.documenti = null;
+    state.cliente.dettaglio = null; state.cliente.q = ''; state.catalogo.data = null;
   }
 
-  function api(action, payload) {
+  /** Chiude il preventivo corrente (rilascia il blocco) e ne inizia uno nuovo vuoto; modifiche non salvate → popup. */
+  function nuovoPreventivo() {
+    return confermaUscita('inizi un preventivo nuovo').then(function (ok) {
+      if (!ok) return;
+      var d = loadDraft();
+      if (d.id && modificabileDraft(d)) api('preventivo.rilascia', { id: d.id }, { velo: false });
+      azzeraLavoro();
+      go('home');
+    });
+  }
+
+  // ------------------------------------------------------------------ velo d'attesa (SPEC v1.5 §4, D17–D19)
+  // Le azioni dell'utente coprono la pagina se la risposta tarda più di 1 s (logo + barra): niente click ripetuti.
+  // Dopo 60 s: "Il server non risponde" con Attendi ancora / Chiudi (la richiesta resta in corso: rifarla potrebbe
+  // emettere due volte). Senza velo: ricerca cliente mentre si scrive e chiamate in background.
+  var SENZA_VELO = { 'clienti.search': 1, 'preventivo.blocco': 1, 'preventivo.rilascia': 1, 'accesso.battito': 1,
+    'accesso.pubblico': 1, 'accesso.lascia': 1 };
+  var VELO_RITARDO_MS = 1000, VELO_TIMEOUT_MS = 60000;
+  var velo = { n: 0, t1: null, t2: null, chiuso: false, nodo: null };
+
+  function veloNodo() {
+    if (velo.nodo) return velo.nodo;
+    var msg = el('div', { class: 'velo-lento', id: 'veloLento', hidden: 'hidden' }, [
+      el('p', { text: 'Il server non risponde. La richiesta è ancora in corso.' }),
+      el('div', { class: 'velo-az' }, [
+        el('button', { type: 'button', class: 'primary', id: 'veloAttendi', text: 'Attendi ancora', on: { click: function () { msg.hidden = true; avviaTimeout(); } } }),
+        el('button', { type: 'button', id: 'veloChiudi', text: 'Chiudi', on: { click: function () { velo.chiuso = true; mostraVelo(false); } } })])]);
+    velo.nodo = el('div', { class: 'velo', id: 'velo', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': 'Attendere', hidden: 'hidden' }, [
+      el('div', { class: 'velo-box' }, [
+        el('img', { class: 'velo-logo', src: 'assets/brand/logo.svg', alt: 'Bacciardi Partners' }),
+        el('div', { class: 'velo-barra', 'aria-hidden': 'true' }, [el('span', {})]),
+        el('p', { class: 'velo-testo', role: 'status', text: 'Attendere…' }), msg])]);
+    document.body.appendChild(velo.nodo);
+    return velo.nodo;
+  }
+  function mostraVelo(on) {
+    var n = veloNodo();
+    n.hidden = !on;
+    ['app', 'menuBox', 'userBox'].forEach(function (id) { var x = document.getElementById(id); if (x) { if (on) x.setAttribute('inert', ''); else x.removeAttribute('inert'); } });
+    if (!on) document.getElementById('veloLento').hidden = true;
+  }
+  function avviaTimeout() {
+    clearTimeout(velo.t2);
+    velo.t2 = setTimeout(function () { if (velo.n > 0 && !velo.chiuso) document.getElementById('veloLento').hidden = false; }, VELO_TIMEOUT_MS);
+  }
+  function veloInizio() {
+    if (velo.n++ > 0) return;
+    velo.chiuso = false;
+    velo.t1 = setTimeout(function () { if (velo.n > 0 && !velo.chiuso) mostraVelo(true); }, VELO_RITARDO_MS);
+    avviaTimeout();
+  }
+  function veloFine() {
+    if (--velo.n > 0) return;
+    velo.n = 0;
+    clearTimeout(velo.t1); clearTimeout(velo.t2);
+    if (velo.nodo) mostraVelo(false);
+  }
+
+  /** Chiamata al server. opts.velo=false: senza velo (azioni in background). */
+  function api(action, payload, opts) {
+    var conVelo = !(opts && opts.velo === false) && !SENZA_VELO[action];
+    if (conVelo) veloInizio();
+    var fine = function (res) { if (conVelo) veloFine(); return res; };
+    if (action !== 'accesso.battito' && action !== 'accesso.pubblico') accesso.interazione = true;
     return fetch('/api/gas', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -241,9 +349,153 @@
     }).then(function (r) { return r.json(); }, function () { return { ok: false, error: 'NETWORK' }; })
       .then(function (res) {
         if (!res || typeof res.ok !== 'boolean') return { ok: false, error: 'UPSTREAM_ERROR' };
-        if (!res.ok && res.error === 'SESSION_EXPIRED') { setToken(null); state.user = null; go('login'); }
+        if (!res.ok && res.error === 'SESSION_EXPIRED') { esciDalPortale(); }
+        if (!res.ok && res.error === 'POSTO_OCCUPATO') { postoPerso(); }
         return res;
-      }, function () { return { ok: false, error: 'UPSTREAM_ERROR' }; });
+      }, function () { return { ok: false, error: 'UPSTREAM_ERROR' }; }).then(fine);
+  }
+
+  // ------------------------------------------------------------------ accesso esclusivo e lista d'attesa (SPEC v1.5 §5)
+  // Un solo utente dentro; gli altri, dopo il codice, aspettano nella pagina d'attesa (aggiornata ogni 30 s, mail quando
+  // tocca a loro). Chi è dentro manda un battito al minuto (con "attivo" se ha usato la pagina): 30 min di inattività
+  // → avviso "Resto dentro" 2,5 min prima, poi il posto passa al prossimo in coda.
+  var accesso = { vista: null, interazione: false, timer: null, avviso: null };
+  var BATTITO_DENTRO_MS = 60000, BATTITO_CODA_MS = 30000, AVVISO_INATTIVITA_MS = 150000;
+  ['pointerdown', 'keydown', 'input', 'wheel'].forEach(function (ev) {
+    document.addEventListener(ev, function () { accesso.interazione = true; }, { passive: true, capture: true });
+  });
+
+  function avviaBattito() {
+    clearTimeout(accesso.timer);
+    if (!token() || (accesso.vista && accesso.vista.unico === false)) return;
+    var inCoda = state.view === 'attesa';
+    accesso.timer = setTimeout(battito, inCoda ? BATTITO_CODA_MS : BATTITO_DENTRO_MS);
+  }
+
+  function battito() {
+    if (!token()) return;
+    var attivo = accesso.interazione;
+    accesso.interazione = false;
+    api('accesso.battito', { attivo: attivo }).then(function (r) {
+      if (r.ok) aggiornaAccesso(r.data);
+      avviaBattito();
+    });
+  }
+
+  /** Nuova vista dell'accesso dal server: entra, va in attesa o avvisa dell'inattività. */
+  function aggiornaAccesso(v) {
+    accesso.vista = v;
+    if (!v || v.unico === false) return;
+    if (state.view === 'attesa') {
+      if (v.posto === 'dentro') { chiudiAvvisoInattivita(); bootstrap(); return; }
+      document.title = (v.posto === 'chiamato' ? '▶ Tocca a te · ' : '') + 'Preventivatore · Bacciardi Partners';
+      render();
+      return;
+    }
+    if (state.user && v.posto !== 'dentro') { postoPerso(v); return; }
+    if (state.user && v.posto === 'dentro' && v.scadeTra <= AVVISO_INATTIVITA_MS) avvisoInattivita(v.scadeTra);
+    else chiudiAvvisoInattivita();
+  }
+
+  function avvisoInattivita(ms) {
+    if (accesso.avviso) return;
+    var resta = el('button', { type: 'button', class: 'primary', id: 'btnRestoDentro', text: 'Resto dentro', on: { click: function () {
+      chiudiAvvisoInattivita();
+      accesso.interazione = true;
+      clearTimeout(accesso.timer);
+      battito();
+    } } });
+    accesso.avviso = el('div', { class: 'modale-sfondo', id: 'avvisoInattivita' }, [el('div', { class: 'modale', role: 'alertdialog', 'aria-modal': 'true',
+      'aria-labelledby': 'inattTit' }, [
+      el('h2', { id: 'inattTit', text: 'Sei ancora qui?' }),
+      el('p', { text: 'Da un po\' non usi il portale: ' + (function (m) { return m <= 1 ? 'tra circa un minuto' : 'tra circa ' + m + ' minuti'; })(Math.round(ms / 60000)) +
+        ' esci in automatico e il posto passa al prossimo collega in coda. Le modifiche non salvate restano solo in questa scheda.' }),
+      el('div', { class: 'modale-az' }, [resta])])]);
+    document.body.appendChild(accesso.avviso);
+    resta.focus();
+  }
+  function chiudiAvvisoInattivita() { if (accesso.avviso) { accesso.avviso.remove(); accesso.avviso = null; } }
+
+  /** Il posto non è (più) nostro: pagina d'attesa. La copia di lavoro resta nella scheda (si riprende rientrando). */
+  function postoPerso(v) {
+    if (state.view === 'attesa') return;
+    chiudiAvvisoInattivita();
+    var vai = function (x) { accesso.vista = x; state.attesaUtente = state.user || state.attesaUtente; state.user = null; go('attesa'); avviaBattito(); };
+    var chi = state.user || state.attesaUtente ? Promise.resolve() : api('auth.me', {}, { velo: false }).then(function (m) { if (m.ok) state.attesaUtente = m.data; });
+    chi.then(function () {
+      if (v) vai(v);
+      else api('accesso.battito', {}).then(function (r) { if (r.ok) vai(r.data); });
+    });
+  }
+
+  /** Uscita (Esci, sessione scaduta): tutto azzerato, si torna al login. */
+  function esciDalPortale() {
+    clearTimeout(accesso.timer);
+    chiudiAvvisoInattivita();
+    setToken(null);
+    azzeraLavoro();
+    state.user = null; state.attesaUtente = null; accesso.vista = null;
+    state.pillar.data = null; state.documenti = null; state.studio = null; state.clienti = {};
+    document.title = 'Preventivatore · Bacciardi Partners';
+    go('login');
+  }
+
+  /** Riga sullo stato del portale per le pagine di login (senza e-mail: solo "in uso" e quanti in coda). */
+  function infoAccesso(v) {
+    if (!v || v.unico === false) return null;
+    if (!v.occupato && !v.inCoda) return el('p', { class: 'acc-info acc-libero', id: 'accessoInfo', text: 'Portale libero.' });
+    var parti = [];
+    if (v.dentro) {
+      parti.push(el('p', {}, ['In uso da ', el('b', { text: [v.dentro.nome, v.dentro.cognome].filter(Boolean).join(' ') || v.dentro.email }),
+        ' (' + v.dentro.email + ') dalle ' + oraIt(v.dentro.da) + '.']));
+    } else parti.push(el('p', { text: v.occupato ? 'Portale in uso da un collega.' : 'Il posto si sta liberando per il primo in coda.' }));
+    if (v.coda && v.coda.length) {
+      parti.push(el('p', { text: 'In coda:' }), el('ol', { class: 'acc-coda' }, v.coda.map(function (c) {
+        return el('li', { class: v.posizione && v.coda[v.posizione - 1] === c ? 'tu' : null }, [
+          [c.nome, c.cognome].filter(Boolean).join(' ') || c.email, ' · ' + c.email + (c.chiamato ? ' · è il suo turno' : '')]);
+      })));
+    } else if (v.inCoda) parti.push(el('p', { text: v.inCoda + (v.inCoda === 1 ? ' collega in coda.' : ' colleghi in coda.') }));
+    else parti.push(el('p', { class: 'hint', text: 'Nessuno in coda.' }));
+    return el('div', { class: 'acc-info', id: 'accessoInfo' }, parti);
+  }
+  function oraIt(iso) { var d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }); }
+
+  function viewAttesa() {
+    var v = accesso.vista || {}, u = state.attesaUtente || {};
+    var msg = el('p', { class: 'msg', role: 'alert' });
+    var parti = [el('h1', { text: v.posto === 'chiamato' ? 'È il tuo turno' : 'Portale in uso' })];
+    if (v.posto === 'chiamato') {
+      var entra = el('button', { type: 'button', class: 'primary grande', id: 'btnEntraOra', text: 'Entra ora' });
+      entra.addEventListener('click', function () { busy(entra, msg, function () {
+        return api('accesso.entra', {}).then(function (r) { if (r.ok) aggiornaAccesso(r.data); else msg.textContent = errText(r.error); });
+      }); });
+      parti.push(el('p', { class: 'acc-turno', id: 'accessoTurno', text: 'Il portale è libero: entra entro ' +
+        Math.max(1, Math.ceil((v.turnoTra || 0) / 60000)) + ' minuti, poi il posto passa al prossimo in coda.' }), entra);
+    } else if (v.posto === 'coda') {
+      parti.push(el('p', { class: 'acc-pos', id: 'accessoPosizione' }, ['Sei in coda: ', el('b', { text: 'posizione ' + v.posizione }), '.']),
+        el('p', { class: 'hint', text: 'La pagina si aggiorna da sola ogni 30 secondi. Quando tocca a te lo vedi qui e ricevi una mail; hai 5 minuti per entrare.' }));
+    } else {
+      var rimetti = el('button', { type: 'button', class: 'primary', id: 'btnInCoda', text: 'Mettiti in coda' });
+      rimetti.addEventListener('click', function () { busy(rimetti, msg, function () {
+        return api('accesso.entra', {}).then(function (r) { if (r.ok) aggiornaAccesso(r.data); else msg.textContent = errText(r.error); });
+      }); });
+      parti.push(el('p', { class: 'avviso', id: 'accessoFuori', text: 'Non sei in coda (turno scaduto o uscita per inattività).' }), rimetti);
+    }
+    parti.push(infoAccesso(v));
+    var az = [];
+    if (v.posto === 'coda' || v.posto === 'chiamato') az.push(el('button', { type: 'button', class: 'link', id: 'btnEsciCoda', text: 'Esci dalla coda',
+      on: { click: function () { api('accesso.esciCoda', {}).then(function () { return api('auth.logout'); }).then(esciDalPortale); } } }));
+    else az.push(el('button', { type: 'button', class: 'link', text: 'Esci', on: { click: function () { api('auth.logout').then(esciDalPortale); } } }));
+    if (u.profilo === 'admin' && v.dentro) {
+      var forza = el('button', { type: 'button', class: 'link-danger', id: 'btnForza', text: 'Fai uscire ' + (v.dentro.nome || v.dentro.email) });
+      forza.addEventListener('click', function () {
+        if (!window.confirm('Far uscire ' + v.dentro.email + '? Perderà le modifiche non salvate. Il posto passa al primo in coda.')) return;
+        busy(forza, msg, function () { return api('accesso.forza', {}).then(function (r) { if (r.ok) aggiornaAccesso(r.data); else msg.textContent = errText(r.error); }); });
+      });
+      az.push(forza);
+    }
+    parti.push(el('div', { class: 'inline-actions' }, az), msg);
+    return el('section', { class: 'card narrow attesa', id: 'paginaAttesa' }, parti);
   }
 
   /** Esegue fn bloccando il bottone (niente doppi invii) e mostrando l'errore nel box. */
@@ -257,19 +509,22 @@
   function go(view) { state.view = view; render(); }
 
   /** Apre un preventivo del registro nella pagina unica (implementazione completa con la pagina unica). */
-  function apriPreventivo(id) {
+  function apriPreventivo(id, giaConfermato) {
     var cur = loadDraft();
-    // il preventivo aperto prima si salva (se serve) e si rilascia in background: non si aspetta il server
-    var prima = cur.id && cur.id !== id && modificabileDraft(cur)
-      ? salvaOra().then(function () { api('preventivo.rilascia', { id: cur.id }); }) : Promise.resolve();
-    return prima.then(function () { return api('preventivo.apri', { id: id }); }).then(function (r) {
-      if (!r.ok) return r;
+    // modifiche non salvate del preventivo aperto → popup; quello di prima si rilascia in background
+    var conf = giaConfermato || cur.id === id ? Promise.resolve(true) : confermaUscita('apri un altro preventivo');
+    return conf.then(function (ok) {
+      if (!ok) return { ok: true, annullato: true };
+      if (cur.id && cur.id !== id && modificabileDraft(cur)) api('preventivo.rilascia', { id: cur.id }, { velo: false });
+      return api('preventivo.apri', { id: id });
+    }).then(function (r) {
+      if (!r.ok || r.annullato) return r;
       var c = r.data.contenuto || {};
       var d = { id: r.data.id, versione: r.data.versione, meta: metaDa(r.data), step: 4 };
       ['pillar', 'ambiti', 'cliente', 'referente', 'oggetto', 'oggettoInterno', 'servizi', 'scontoTotale', 'note', 'pagamento']
         .forEach(function (k) { if (c[k] !== undefined) d[k] = c[k]; });
-      saveDraft(d, true);
       sync.ultimo = JSON.stringify(contenutoDi(d)); sync.errore = ''; state.verifica = null; state.documenti = null;
+      saveDraft(d);
       if (r.data.cliente) state.clienti[r.data.cliente.id] = r.data.cliente;
       state.catalogo.data = null; state.cliente.dettaglio = null;
       if (r.data.servizi) { state.catalogo.pillar = r.data.servizi.pillar; state.catalogo.data = r.data.servizi; }
@@ -294,7 +549,9 @@
       state.email = input.value.trim();
       busy(btn, msg, function () {
         return api('auth.requestOtp', { email: state.email }).then(function (r) {
-          if (r.ok) go('otp'); else msg.textContent = errText(r.error);
+          if (!r.ok) { msg.textContent = errText(r.error); return; }
+          // con l'e-mail dello Studio: chi è dentro e la coda (D23), mostrati nella pagina del codice
+          return api('accesso.pubblico', { email: state.email }).then(function (a) { state.accessoLogin = a.ok ? a.data : null; go('otp'); });
         });
       });
     } } }, [
@@ -302,6 +559,9 @@
       el('p', { class: 'hint', text: 'Inserisci la tua e-mail dello Studio: riceverai un codice di accesso.' }),
       el('label', { for: 'email', text: 'E-mail' }), input, btn, msg
     ]);
+    var stato = el('div', { id: 'accessoLogin' });
+    api('accesso.pubblico', {}).then(function (a) { if (a.ok) { var n = infoAccesso(a.data); if (n) stato.replaceChildren(n); } });
+    form.appendChild(stato);
     return form;
   }
 
@@ -316,6 +576,14 @@
         return api('auth.verifyOtp', { email: state.email, code: input.value.trim() }).then(function (r) {
           if (!r.ok) { msg.textContent = errText(r.error); return; }
           setToken(r.data.token);
+          azzeraLavoro();                       // D26: si entra sempre su un preventivo nuovo
+          accesso.vista = r.data.accesso || null;
+          if (accesso.vista && accesso.vista.unico !== false && accesso.vista.posto !== 'dentro') {
+            state.attesaUtente = r.data.user;
+            go('attesa');
+            avviaBattito();
+            return;
+          }
           state.user = r.data.user;
           return bootstrap();
         });
@@ -324,7 +592,9 @@
       el('h1', { text: 'Codice di accesso' }),
       el('p', { class: 'hint', text: 'Se l\'indirizzo ' + state.email + ' è abilitato, ti abbiamo inviato un codice di 6 cifre.' }),
       el('label', { for: 'otp', text: 'Codice' }), input, btn, msg,
-      el('button', { type: 'button', class: 'link', text: 'Usa un\'altra e-mail', on: { click: function () { go('login'); } } })
+      el('button', { type: 'button', class: 'link', text: 'Usa un\'altra e-mail', on: { click: function () { go('login'); } } }),
+      state.accessoLogin && state.accessoLogin.occupato ? el('p', { class: 'hint', text: 'Il portale è in uso: dopo il codice entri in lista d\'attesa.' }) : null,
+      infoAccesso(state.accessoLogin)
     ]);
   }
 
@@ -350,9 +620,9 @@
         m.daRiemettere ? el('span', { class: 'badge b-warn b-riem', text: 'modifiche da emettere' }) : el('span', {}),
         m.bloccatoDa ? el('span', { class: 'badge b-warn', text: 'in modifica da ' + m.bloccatoDa }) : el('span', {})]),
       el('div', { class: 'wiz-az' }, [el('span', { class: 'sync' + (sync.errore ? ' err' : ''), id: 'syncStato', role: 'status', text: sync.stato }),
-        draft.pillar || draft.id ? el('button', { type: 'button', id: 'btnNuovo', text: 'Nuovo preventivo', on: { click: function () {
-          if (window.confirm('Chiudere questo preventivo e iniziarne uno nuovo? Quello attuale resta salvato nell\'elenco Preventivi.')) nuovoPreventivo();
-        } } }) : el('span', {})])
+        !chiuso && draft.pillar ? el('button', { type: 'button', id: 'btnSalva', class: 'primary', text: 'Salva', disabled: daSalvare(draft) ? null : 'disabled',
+          on: { click: function (e) { var b = e.currentTarget; b.disabled = true; salvaOra().then(function () { render(); }); } } }) : el('span', {}),
+        draft.pillar || draft.id ? el('button', { type: 'button', id: 'btnNuovo', text: 'Nuovo preventivo', on: { click: function () { nuovoPreventivo(); } } }) : el('span', {})])
     ]);
     var parts = [testa, nav];
     if (sync.errore) parts.push(el('p', { class: 'avviso', id: 'syncErrore' }, [sync.errore + ' ',
@@ -1066,18 +1336,19 @@
           bt.push(mk('Rifiutato', 'btnRifiutato', 'ko-btn', function () { return cambiaStato('Rifiutato'); }));
         }
         if (d.id) bt.push(mk('Duplica', 'btnDuplica', '', function () {
-          return salvaOra().then(function () { return api('preventivo.duplica', { id: d.id }); }).then(function (r) {
-            if (!r.ok) { msg.textContent = errText(r.error); return; }
-            var cur = loadDraft();
-            var pr = cur.id && modificabileDraft(cur) ? api('preventivo.rilascia', { id: cur.id }) : Promise.resolve();
-            return pr.then(function () { return apriPreventivo(r.data.id); });
+          return confermaUscita('passi alla copia').then(function (ok) {
+            if (!ok) return;
+            return api('preventivo.duplica', { id: d.id }).then(function (r) {
+              if (!r.ok) { msg.textContent = errText(r.error); return; }
+              return apriPreventivo(r.data.id, true);
+            });
           });
         }));
         if (d.id && !m.bloccatoDa && (m.stato !== 'Approvato' || (state.user && state.user.profilo === 'admin'))) bt.push(mk('Elimina', 'btnElimina', 'link-danger', function () {
           if (!window.confirm('Sei sicuro di voler eliminare questo preventivo? Non sarà più visibile nell\'elenco.')) return Promise.resolve();
           return api('preventivo.elimina', { id: d.id }).then(function (r) {
             if (!r.ok) { msg.textContent = errText(r.error); return; }
-            localStorage.removeItem(DRAFT_KEY); sync.ultimo = '';
+            azzeraLavoro();
             go('lista');
           });
         }));
@@ -1123,7 +1394,7 @@
             if (!r.data.emesso) { mostraEsito(r.data, 'Il preventivo non è stato emesso: correggi questi punti.'); return; }
             var y = loadDraft();
             y.meta = metaDa(r.data);
-            saveDraft(y, true);
+            saveDraft(y);
             state.documenti = r.data.documenti;
             render();
           });
@@ -1138,7 +1409,7 @@
         var pr = x.id && modificabileDraft(x) ? salvaOra() : Promise.resolve();
         return pr.then(function () { return api('preventivo.stato', { id: x.id, stato: nuovo, motivo: motivo }); }).then(function (r) {
           if (!r.ok) { esito.replaceChildren(el('p', { class: 'msg', role: 'alert', text: errText(r.error) })); return; }
-          var y = loadDraft(); y.meta = metaDa(r.data); saveDraft(y, true);
+          var y = loadDraft(); y.meta = metaDa(r.data); saveDraft(y);
           render();
         });
       }
@@ -1203,7 +1474,7 @@
   }
 
   // ------------------------------------------------------------------ passo Cliente
-  // Nella bozza (localStorage) restano solo gli ID scelti, mai i dati del cliente.
+  // Nella bozza (sessionStorage) restano solo gli ID scelti, mai i dati del cliente.
   function stepCliente(draft) {
     return draft.cliente && draft.cliente.id ? clienteScelto(draft) : clienteRicerca();
   }
@@ -1335,7 +1606,8 @@
       window.PRV_LISTA.render(app, { cestino: state.view === 'cestino', user: state.user });
       return;
     }
-    app.replaceChildren(state.view === 'otp' ? viewOtp() : state.view === 'home' && state.user ? viewHome() : viewLogin());
+    app.replaceChildren(state.view === 'otp' ? viewOtp() : state.view === 'attesa' && token() ? viewAttesa()
+      : state.view === 'home' && state.user ? viewHome() : viewLogin());
     var f = app.querySelector('input');
     if (f) f.focus();
   }
@@ -1344,12 +1616,17 @@
     return api('app.bootstrap').then(function (r) {
       if (!r.ok) return;
       state.user = r.data.user;
+      state.attesaUtente = null;
+      document.title = 'Preventivatore · Bacciardi Partners';
+      accesso.vista = r.data.accesso || accesso.vista;
       state.server = r.data;
       if (r.data.pillar) state.pillar.data = r.data.pillar;      // niente chiamata al passo Pillar
       if (r.data.studio) state.studio = r.data.studio;           // niente chiamata nella pagina unica
       document.getElementById('versionInfo').textContent = 'web ' + WEB_VERSION + ' · server ' + r.data.version +
         (r.data.versioneCatalogo ? ' · catalogo ' + r.data.versioneCatalogo : '');
       go('home');
+      aggiornaStatoSalva();
+      avviaBattito();
     });
   }
 
@@ -1360,17 +1637,22 @@
 
   /** Interfaccia per lista.js (tabella Preventivi): apertura di un preventivo nella pagina unica. */
   window.PRV = {
+    api: api,
     apri: function (id) { return apriPreventivo(id); },
     frecciaPillar: frecciaPillar,
     vaiA: function (view) { go(view); }
   };
 
   document.getElementById('btnLogout').addEventListener('click', function () {
-    var d = loadDraft();
-    (d.id && modificabileDraft(d) ? salvaOra().then(function () { return api('preventivo.rilascia', { id: d.id }); }) : Promise.resolve())
-      .then(function () { return api('auth.logout'); }).then(function () { setToken(null); state.user = null; state.cliente.dettaglio = null; state.pillar.data = null; state.catalogo.data = null; state.documenti = null; state.studio = null; state.clienti = {}; go('login'); });
+    confermaUscita('esci').then(function (ok) {
+      if (!ok) return;
+      var d = loadDraft();
+      (d.id && modificabileDraft(d) ? api('preventivo.rilascia', { id: d.id }) : Promise.resolve())
+        .then(function () { return api('auth.logout'); }).then(esciDalPortale);
+    });
   });
   document.getElementById('vWeb').textContent = WEB_VERSION;
 
-  if (token()) bootstrap().then(function () { if (!state.user) render(); }); else render();
+  // ricarica della scheda: con la sessione si rientra (se il posto è ancora nostro) o si torna in attesa
+  if (token()) bootstrap().then(function () { if (!state.user && state.view !== 'attesa') render(); }); else render();
 })();

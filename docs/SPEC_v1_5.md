@@ -55,7 +55,7 @@ che fissa la regola anche per clienti esteri.
 |---|---|
 | D17 | Scatta sulle **azioni dell'utente** (login, apri, salva, emetti, stato, duplica, elimina, crea cliente, export) se la risposta supera **1 s**; esclusi ricerca cliente mentre si scrive e chiamate in background |
 | D18 | **Logo Bacciardi fermo + barra di avanzamento indeterminata** al centro, blocca tutti i click |
-| D19 | Dopo **60 s**: "Il server non risponde" con Riprova / Chiudi |
+| D19 | Dopo **60 s**: "Il server non risponde" con **Attendi ancora** / Chiudi. (Implementato così al posto di "Riprova": la richiesta è ancora in corso sul server e rifarla potrebbe, ad esempio, emettere due volte) |
 
 ## 5. Un utente alla volta + lista d'attesa
 

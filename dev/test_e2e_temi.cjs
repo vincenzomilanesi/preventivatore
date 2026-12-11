@@ -27,7 +27,11 @@ const tema = (page) => page.evaluate(() => document.documentElement.getAttribute
 const logo = (page) => page.getAttribute('.brand-logo', 'src');
 const imgOk = (page, sel) => page.waitForFunction((s) => { const l = [...document.querySelectorAll(s)];
   return l.length > 0 && l.every((i) => i.complete && i.naturalWidth > 0); }, sel, { timeout: 5000 }).then(() => true, () => false);
-const salvato = (page) => page.waitForSelector('#syncStato:text-is("Salvato")', { timeout: 15000 });
+/** v1.5: si salva solo con il bottone Salva (se non c'è nulla da salvare, non fa niente). */
+const salvato = async (page) => {
+  if (await page.isEnabled('#btnSalva').catch(() => false)) await page.click('#btnSalva');
+  await page.waitForSelector('#syncStato:text-is("Salvato")', { timeout: 15000 });
+};
 
 (async () => {
   const browser = await chromium.launch();
@@ -40,7 +44,7 @@ const salvato = (page) => page.waitForSelector('#syncStato:text-is("Salvato")', 
   t('login: tema neutro e logo a colori pieni', (await tema(page)) === '' && (await logo(page)) === 'assets/brand/logo-testata.svg');
   await login(page);
   await page.waitForSelector('.pillar-card');
-  t('versione web 1.4.0', /web 1\.4\.0 · server 1\.4\.\d/.test(await page.textContent('#versionInfo')));
+  t('versione web 1.5.0', /web 1\.5\.0 · server 1\.5\.\d/.test(await page.textContent('#versionInfo')));
   t('4 pillar ufficiali', (await page.locator('.p-nome').allTextContents()).join('|') === 'Legal & Tax|Private Wealth|Strategic Advisory|Tech & Law',
     (await page.locator('.p-nome').allTextContents()).join('|'));
   t('nessun pillar scelto: pagina in tema neutro', (await tema(page)) === '');
@@ -130,7 +134,7 @@ const salvato = (page) => page.waitForSelector('#syncStato:text-is("Salvato")', 
   mob.on('pageerror', (e) => errors.push('mobile: ' + e));
   await mob.goto(BASE);
   await mob.evaluate((tk) => sessionStorage.setItem('prv_token', tk), await page.evaluate(() => sessionStorage.getItem('prv_token')));
-  await mob.evaluate((d) => localStorage.setItem('prv_draft_v2', d), await page.evaluate(() => localStorage.getItem('prv_draft_v2')));
+  await mob.evaluate((d) => sessionStorage.setItem('prv_draft_v3', d), await page.evaluate(() => sessionStorage.getItem('prv_draft_v3')));
   await mob.goto(BASE);
   await mob.waitForSelector('#sezCliente');
   t('telefono: tema del pillar', (await mob.evaluate(() => document.documentElement.getAttribute('data-tema'))) === 'private-wealth');

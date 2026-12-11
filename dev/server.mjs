@@ -44,6 +44,8 @@ if (catalogo && process.env.DEV_PILLAR_UFFICIALI && !ALLINEA_REALE) {
   li.slice(2).forEach((r) => { if (MAP[r[jp]]) r[jp] = MAP[r[jp]]; });
 }
 const sheets = seedSheets();
+// DEV_UTENTE_UNICO=1: accesso esclusivo con lista d'attesa (dev/test_e2e_accesso.cjs); default: più utenti insieme
+if (process.env.DEV_UTENTE_UNICO) sheets.Parametri.forEach((r) => { if (r[0] === 'utente_unico') r[1] = 'Sì'; });
 sheets.Utenti.push(['bruno.head@test.invalid', 'Bruno', 'Head', 'CL', 'Head', 'utente', 'Sì']);   // Head CL (permessi, blocco)
 const gas = createGas({ root: ROOT, sheets, catalogo,
   props: { PROXY_SECRET: SECRET, ALLOWED_DOMAINS: 'test.invalid', DB_CATALOGO_ID: 'db-dev', CATALOGO_FOLDER_ID: 'catalogo-dev',

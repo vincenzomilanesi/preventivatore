@@ -45,7 +45,9 @@
 
   function token() { try { return sessionStorage.getItem(TOKEN_KEY); } catch (e) { return null; } }
 
+  /** Chiamata al server: quella del portale (velo d'attesa, accesso esclusivo) se disponibile. */
   function api(action, payload) {
+    if (window.PRV && window.PRV.api) return window.PRV.api(action, payload);
     return fetch('/api/gas', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

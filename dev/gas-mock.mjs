@@ -93,6 +93,7 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
     };
   };
   const formats = [];
+  const triggers = [];
   const escapes = [];
   const copies = [];   // copie di DB_Catalogo (makeCopy): {name, data}
   const alerts = [];
@@ -176,6 +177,9 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
         alert: (title, msg, buttons) => { alerts.push({ title, msg, buttons }); return buttons === 'YES_NO' ? (answers.shift() || 'YES') : 'OK'; },
       }),
     },
+    ScriptApp: { getProjectTriggers: () => triggers.slice(),
+      newTrigger: (fn) => { const t = { fn }; const b = { timeBased: () => b, everyMinutes: (n) => { t.min = n; return b; },
+        create: () => { triggers.push({ getHandlerFunction: () => fn, min: t.min }); return t; } }; return b; } },
     Session: { getActiveUser: () => ({ getEmail: () => 'admin@test.invalid' }) },
     MailApp: { sendEmail: (m) => mails.push(m), getRemainingDailyQuota: () => 100 },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
@@ -203,7 +207,7 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
   };
   vm.createContext(ctx);
   const dir = path.join(root, 'apps-script');
-  for (const f of ['Config.gs', 'Logic.gs', 'Code.gs', 'Auth.gs', 'Setup.gs', 'Import.gs', 'Clienti.gs', 'Catalogo.gs', 'Preventivo.gs', 'Pulizia.gs', 'Brand.gs']) {
+  for (const f of ['Config.gs', 'Logic.gs', 'Code.gs', 'Auth.gs', 'Accesso.gs', 'Setup.gs', 'Import.gs', 'Clienti.gs', 'Catalogo.gs', 'Preventivo.gs', 'Pulizia.gs', 'Brand.gs']) {
     vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
   }
   return {
@@ -219,6 +223,7 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
     copies,
     alerts,
     answers,
+    triggers,
     catalogo,
     doPost: (obj) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(obj) } }).getContent()),
     lastOtp: (email) => {
@@ -248,7 +253,9 @@ export function seedSheets() {
       ['ex.utente@test.invalid', 'Ex', 'Utente', 'TP', 'Senior', 'utente', 'No'],
     ],
     Parametri: [['CHIAVE', 'VALORE', 'DESCRIZIONE'], ['versione_catalogo', '20261118-164303', ''],
-      ['nota_mail_otp', 'Codice di accesso al Preventivatore Bacciardi Partners', '']],
+      ['nota_mail_otp', 'Codice di accesso al Preventivatore Bacciardi Partners', ''],
+      // i test storici lavorano con più utenti insieme; l'accesso esclusivo ha i suoi test (dev/test_accesso.mjs)
+      ['utente_unico', 'No', '']],
     Log: [['TS', 'LIVELLO', 'AZIONE', 'UTENTE', 'DETTAGLIO']],
     Clienti: [schema().Clienti.slice()],
     Referenti: [schema().Referenti.slice()],

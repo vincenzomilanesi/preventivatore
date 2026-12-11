@@ -13,7 +13,7 @@
  *   OTP_TTL_MIN           validità codice OTP in minuti (default 10)
  *   SESSION_TTL_MIN       durata sessione in minuti, rinnovata a ogni chiamata (default 240, max 360)
  */
-var APP_VERSION = '1.4.1';
+var APP_VERSION = '1.5.0';
 
 /**
  * Valori ammessi nelle tendine del foglio Utenti (create da "Inizializza / verifica struttura").
@@ -64,7 +64,11 @@ var PARAMETRI_DEFAULT = [
   ['blocco_minuti', '15', 'Durata del blocco di modifica di un preventivo (rinnovato finché la pagina è aperta)'],
   ['permessi_gerarchia', 'No', 'No = tutti vedono e modificano tutti i preventivi. Sì = ognuno i propri, l\'Head (RUOLO=Head) ' +
     'quelli del suo dipartimento, l\'admin tutti. In entrambi i casi Cestino, Ripristina, Sblocca, eliminazione degli ' +
-    'Approvati e riapertura restano agli admin. Riga assente = No']
+    'Approvati e riapertura restano agli admin. Riga assente = No'],
+  ['utente_unico', 'Sì', 'Sì = un solo utente alla volta nel portale, gli altri in lista d\'attesa (pagina di login). ' +
+    'No = più utenti insieme. Riga assente = Sì'],
+  ['accesso_inattivita_minuti', '30', 'Minuti di inattività dopo i quali chi è dentro libera il posto (5–240)'],
+  ['url_portale', 'https://preventivi-bacciardi.pages.dev', 'Indirizzo del portale nella mail "è il tuo turno"']
 ];
 
 /**

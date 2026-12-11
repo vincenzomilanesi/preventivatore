@@ -3,7 +3,8 @@
  * (functions/api/gas.js), che aggiunge il PROXY_SECRET. Risposte sempre {ok:true,data} | {ok:false,error:'CODICE'}.
  *
  * Per aggiungere un'azione: una riga in routes_() + la funzione handler. auth:true = serve sessione valida,
- * admin:true = serve PROFILO admin.
+ * admin:true = serve PROFILO admin. Con l'accesso esclusivo (Accesso.gs, parametro utente_unico) le azioni autenticate
+ * passano solo a chi è dentro (POSTO_OCCUPATO agli altri), tranne quelle con libero:true (coda, battito, uscita).
  */
 // Funzione e non variabile globale: gli handler stanno in altri file .gs e l'ordine di caricamento
 // dei file non è garantito; così la tabella si costruisce quando tutti i file sono già valutati.
@@ -12,8 +13,14 @@ function routes_() {
     'ping':            { fn: actPing_ },
     'auth.requestOtp': { fn: actRequestOtp_ },
     'auth.verifyOtp':  { fn: actVerifyOtp_ },
-    'auth.me':         { fn: actMe_, auth: true },
-    'auth.logout':     { fn: actLogout_, auth: true },
+    'auth.me':         { fn: actMe_, auth: true, libero: true },
+    'auth.logout':     { fn: actLogout_, auth: true, libero: true },
+    'accesso.pubblico': { fn: actAccessoPubblico_ },
+    'accesso.battito': { fn: actAccessoBattito_, auth: true, libero: true },
+    'accesso.entra':   { fn: actAccessoEntra_, auth: true, libero: true },
+    'accesso.esciCoda': { fn: actAccessoEsciCoda_, auth: true, libero: true },
+    'accesso.lascia':  { fn: actAccessoLascia_, auth: true, libero: true },
+    'accesso.forza':   { fn: actAccessoForza_, auth: true, libero: true, admin: true },
     'app.bootstrap':   { fn: actBootstrap_, auth: true },
     'clienti.search':  { fn: actClientiSearch_, auth: true },
     'clienti.get':     { fn: actClientiGet_, auth: true },
@@ -57,6 +64,7 @@ function doPost(e) {
     if (route.auth) {
       user = sessionUser_(req.token);
       if (!user) return json_({ ok: false, error: 'SESSION_EXPIRED' });
+      if (!route.libero && utenteUnico_() && !accessoRichiesta_(user, req.token)) return json_({ ok: false, error: 'POSTO_OCCUPATO' });
       if (route.admin && user.profilo !== 'admin') return json_({ ok: false, error: 'FORBIDDEN' });
     }
     var data = route.fn(req.payload || {}, user, req);
@@ -83,8 +91,10 @@ function actMe_(p, user) {
 }
 
 /** Dopo il login, in una sola chiamata: utente, versioni, pillar del catalogo e dati dello Studio (meno attese). */
-function actBootstrap_(p, user) {
+function actBootstrap_(p, user, req) {
   var out = { user: user, version: APP_VERSION, versioneCatalogo: param_('versione_catalogo') };
+  try { out.accesso = utenteUnico_() ? conAccesso_(function (st, now) { return vistaAccesso_(st, now, user.email, req.token, true); })
+    : { unico: false, posto: 'dentro' }; } catch (e) { out.accesso = null; }
   try { out.pillar = actCatalogoPillar_(); } catch (e) { out.pillar = null; }
   try { out.studio = actStudioDati_(p, user); } catch (e) { out.studio = null; }
   return out;

@@ -191,7 +191,10 @@ function actPreventivoCrea_(p, user) {
     var row = rigaRegistro_(id);
     try { if (contenuto.pillar) aggiornaRiga_(row, sintesiRegistro_(componiDa_(contenuto, user, user.dip).p, contenuto)); } catch (e) { /* catalogo assente */ }
     prendiBlocco_(row, user);
-    storico_(row, user, 'crea', []);
+    // v1.5: il primo salvataggio porta già tutto il contenuto (passi 1–4 fatti nel browser) → nello storico campo per campo
+    var diff = [];
+    try { diff = diffContenuto_({}, contenuto, nomiServizi_(catalogo_(), contenuto.pillar && contenuto.pillar.nome)); } catch (e) { diff = []; }
+    storico_(row, user, 'crea', diff);
     return vista_(row, user);
   });
 }

@@ -310,3 +310,34 @@ fieldset[disabled] .note-editor { background: var(--c-soft); }
   .wiz-num { font-size: 16px; }
 }
 @media (max-width: 600px) { #userName { display: none; } }
+
+/* ---- v1.5: velo d'attesa (logo + barra), popup, pagina d'attesa (SPEC v1.5 §4–§6) ---- */
+.velo { position: fixed; inset: 0; z-index: 1000; background: rgba(245, 245, 245, .82); display: flex; align-items: center;
+  justify-content: center; cursor: progress; }
+.velo-box { background: var(--c-surface); border-radius: 8px; box-shadow: 0 8px 30px rgba(34, 40, 56, .18); padding: 28px 36px;
+  display: flex; flex-direction: column; align-items: center; gap: 16px; min-width: 280px; max-width: 90vw; cursor: default; }
+.velo-logo { width: 200px; height: auto; }
+.velo-barra { position: relative; width: 220px; height: 4px; background: var(--c-soft); border-radius: 2px; overflow: hidden; }
+.velo-barra span { position: absolute; top: 0; left: -40%; width: 40%; height: 100%; background: var(--c-primary); border-radius: 2px;
+  animation: velo-barra 1.2s ease-in-out infinite; }
+@keyframes velo-barra { 0% { left: -40%; } 100% { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .velo-barra span { animation-duration: 3s; } }
+.velo-testo { margin: 0; color: var(--c-muted); font-size: 14px; }
+.velo-lento { text-align: center; }
+.velo-lento p { margin: 0 0 10px; color: var(--c-error); font-weight: 600; }
+.velo-az, .modale-az { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; align-items: center; }
+.modale-sfondo { position: fixed; inset: 0; z-index: 1100; background: rgba(34, 40, 56, .45); display: flex; align-items: center; justify-content: center; }
+.modale { background: var(--c-surface); border-radius: 8px; padding: 24px 28px; max-width: 480px; width: calc(100% - 32px);
+  box-shadow: 0 8px 30px rgba(34, 40, 56, .25); display: flex; flex-direction: column; gap: 12px; }
+.modale h2 { margin: 0; font-size: 19px; }
+.modale p { margin: 0; }
+.modale .modale-az { justify-content: flex-start; margin-top: 6px; }
+#btnSalva { min-width: 90px; }
+.acc-info { border-top: 1px solid var(--c-border); padding-top: 10px; margin-top: 6px; font-size: 14px; }
+.acc-info p { margin: 0 0 4px; }
+.acc-libero { color: var(--c-done); }
+.acc-coda { margin: 0 0 4px; padding-left: 20px; }
+.acc-coda li.tu { font-weight: 700; }
+.attesa .acc-turno { font-size: 16px; font-weight: 600; color: var(--c-done); margin: 0; }
+.attesa .acc-pos { font-size: 16px; margin: 0; }
+button.grande { font-size: 17px; padding: 12px 18px; }
