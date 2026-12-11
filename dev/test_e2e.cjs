@@ -50,8 +50,11 @@ const righeServer = (page) => page.evaluate(() => window.PRV.api('preventivi.lis
   t('dominio esterno rifiutato', true);
   await login(page, 'mario.rossi@test.invalid');
   t('home: 5 passi e menu', (await page.locator('.stepper li').count()) === 5 && await page.isVisible('#navLista') && await page.isVisible('#navCestino'));
-  t('versioni in piè di pagina', /web 1\.6\.0 · server 1\.6\.\d · catalogo \d{8}-\d{6}/.test(await page.textContent('#versionInfo')));
+  t('versioni in piè di pagina', /web 1\.6\.\d · server 1\.6\.\d · catalogo \d{8}-\d{6}/.test(await page.textContent('#versionInfo')));
   t('nessuna bozza prima del pillar', (await page.textContent('#wizNumero')) === 'Nuovo preventivo');
+  t('senza pillar: passi 2-5 e Avanti bloccati', await page.isDisabled('.stepper li:nth-child(2) button') &&
+    await page.isDisabled('.stepper li:nth-child(5) button') && await page.isDisabled('text=Avanti →') &&
+    !(await page.isDisabled('.stepper li:nth-child(1) button')));
 
   // ---- Pillar: v1.5 → nessuna scrittura sul server finché non si preme Salva
   await page.waitForSelector('.pillar-card');

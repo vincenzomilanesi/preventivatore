@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  var WEB_VERSION = '1.6.0';
+  var WEB_VERSION = '1.6.1';
   var TOKEN_KEY = 'prv_token';        // sessionStorage: la sessione muore con la scheda
   // sessionStorage: copia di lavoro del preventivo aperto, solo in questa scheda (D26: rientrando si parte da un preventivo
   // nuovo). Sul server il preventivo si scrive solo con "Salva" (D24).
@@ -604,11 +604,14 @@
     state.step = Math.min(Math.max(Number(draft.step) || 0, 0), STEPS.length - 1);
     var chiuso = !modificabileDraft(draft);        // sola lettura: si vede solo la pagina del preventivo
     if (chiuso) state.step = STEPS.length - 1;
+    var senzaPillar = !chiuso && !draft.pillar;    // finché non c'è il pillar gli altri passi sono bloccati
+    if (senzaPillar) state.step = 0;
     var s = STEPS[state.step];
     var nav = el('ol', { class: 'stepper' }, STEPS.map(function (st, i) {
       return el('li', { class: i === state.step ? 'current' : (i < state.step ? 'done' : '') }, [
         el('button', { type: 'button', 'aria-current': i === state.step ? 'step' : null, text: (i + 1) + '. ' + st.label,
-          disabled: chiuso && i !== state.step ? 'disabled' : null, on: { click: function () { setStep(i); } } })
+          disabled: (chiuso && i !== state.step) || (senzaPillar && i > 0) ? 'disabled' : null,
+          title: senzaPillar && i > 0 ? 'Scegli prima il pillar' : null, on: { click: function () { setStep(i); } } })
       ]);
     }));
     var m = draft.meta || {};
@@ -630,7 +633,8 @@
     var prev = el('button', { type: 'button', text: '← Indietro', disabled: state.step === 0 || chiuso ? 'disabled' : null,
       on: { click: function () { setStep(state.step - 1); } } });
     var next = el('button', { type: 'button', class: 'primary', text: 'Avanti →',
-      disabled: state.step === STEPS.length - 1 ? 'disabled' : null, on: { click: function () { setStep(state.step + 1); } } });
+      disabled: state.step === STEPS.length - 1 || senzaPillar ? 'disabled' : null,
+      title: senzaPillar ? 'Scegli prima il pillar' : null, on: { click: function () { setStep(state.step + 1); } } });
     parts.push(el('div', { class: 'card step', 'data-step': s.id }, [el('h1', { text: s.label })].concat(
       STEP_VIEWS[s.id] ? STEP_VIEWS[s.id](draft) : [el('p', { class: 'placeholder', text: 'Passo in costruzione.' })])));
     if (state.step < STEPS.length - 1) parts.push(el('div', { class: 'actions' }, [prev, next]));
