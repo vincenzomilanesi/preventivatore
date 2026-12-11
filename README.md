@@ -18,7 +18,8 @@ Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HAN
 | Pillar secondari nel preventivo (principale + secondari con i loro ambiti/servizi) | **in analisi** (`docs/SPEC_pillar_secondari.md`) |
 | Cliente nuovo dal portale, export Excel | da fare (`docs/HANDOFF_2026-12-02.md` §7) |
 
-Analisi della v1: `docs/SPEC_v1_preventivi.md`.
+Analisi della v1: `docs/SPEC_v1_preventivi.md`. **Prossima versione: `docs/SPEC_v1_5.md`** (decisioni D1–D32 dell'11/12:
+utente unico con lista d'attesa, solo Salva, velo d'attesa, pulizia prove e clienti, cliente nuovo ed export HubSpot).
 
 ## Struttura
 
