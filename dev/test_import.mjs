@@ -12,12 +12,15 @@ const t = (name, cond, extra = '') => { console.log(`${cond ? '✔' : '✖'} ${n
 const q = (v) => '"' + String(v).replace(/"/g, '""') + '"';
 const csv = (rows, sep = ',') => '\uFEFF' + rows.map((r) => r.map(q).join(sep)).join('\r\n') + '\r\n';
 
-function mk(files = []) {
+// I test storici controllano pulizia dei campi e aggancio con aziende anche senza P.IVA: qui la regola D1 (nessun
+// cliente nuovo senza P.IVA né CF) è spenta con mk(files, false); ha i suoi test in fondo e in dev/test_hubspot.mjs.
+function mk(files = [], d1 = false) {
   const sheets = seedSheets();
   const g0 = createGas({ root: ROOT, props: {}, sheets: {} });
   for (const n of ['Clienti', 'Referenti', 'Report_import', 'Contatori']) sheets[n] = [g0.ctx.REGISTRO_SCHEMA[n].slice()];
   sheets.Contatori.push(['PRV-2026', 0]);
   const g = createGas({ root: ROOT, props: { PROXY_SECRET: 's', ALLOWED_DOMAINS: 'test.invalid', IMPORT_FOLDER_ID: 'fold' }, sheets, files });
+  if (!d1) g.ctx.CON_DOC = () => true;
   return { g, sheets, L: g.ctx };
 }
 const objs = (L, name) => L.readTable_(name);
@@ -262,6 +265,15 @@ const epf = [EPF,
     a[0].ID_HUBSPOT === '1001' && a[0].RAGIONE_SOCIALE === 'ALFA SRL' && r2.stats.agganciati === 1);
   const r3 = L.importHubspot_(L.parseCsv_(csv(aziende)), 'aziende', 'aziende.csv');
   t('ordine inverso: HubSpot poi non cambia i dati eLibra', r3.stats.aggiornati === 0 && objs(L, 'Clienti').find((o) => o.ID_ELIBRA === '501').RAGIONE_SOCIALE === 'ALFA SRL');
+}
+
+// ---------------------------------------------------------------- D1: niente clienti nuovi senza P.IVA né CF
+{
+  const { L } = mk([], true);
+  const r1 = L.importHubspot_(L.parseCsv_(csv(aziende)), 'aziende', 'aziende.csv');
+  const cl1 = objs(L, 'Clienti');
+  t('D1: aziende HubSpot senza P.IVA non entrano in anagrafica', r1.ok && cl1.length === 2 && cl1.every((o) => o.PIVA) && r1.stats.senzaDoc === undefined &&
+    r1.lines.some((x) => /senza P\.IVA né CF \(non inserite\): 2/.test(x)), r1.lines.join(' | '));
 }
 
 console.log(fails ? `\n${fails} TEST FALLITI` : '\nTUTTI I TEST IMPORT PASSATI');

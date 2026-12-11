@@ -341,3 +341,28 @@ fieldset[disabled] .note-editor { background: var(--c-soft); }
 .attesa .acc-turno { font-size: 16px; font-weight: 600; color: var(--c-done); margin: 0; }
 .attesa .acc-pos { font-size: 16px; margin: 0; }
 button.grande { font-size: 17px; padding: 12px 18px; }
+
+/* v1.6: cliente nuovo / completa anagrafica (public/clienti.js) ed export HubSpot */
+.form-cliente { display: flex; flex-direction: column; gap: 12px; }
+.form-cliente h2 { margin: 0; }
+.tipo-cliente { display: flex; gap: 20px; }
+.form-hs-blocco { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--c-border); padding-top: 10px; }
+.form-hs-blocco h3 { margin: 0; font-size: 1rem; }
+.form-hs { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 12px; align-items: start; }
+.form-hs .campo { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.form-hs .campo.largo { grid-column: 1 / -1; }
+.form-hs .campo.bloccato input, .form-hs .campo.bloccato select { background: var(--c-bg-soft, #f3f3f3); color: var(--c-muted); }
+.form-hs .campo.errore input, .form-hs .campo.errore select, .form-hs .campo.errore fieldset { border-color: var(--c-error); }
+.err-msg { color: var(--c-error); font-size: .85rem; min-height: 0; }
+.multi { border: 1px solid var(--c-border); border-radius: var(--radius); padding: 6px 10px; display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; }
+.multi legend { padding: 0 4px; }
+label.check { display: inline-flex; gap: 6px; align-items: flex-start; font-weight: normal; }
+#avvisoAnagrafica { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+#avvisoAnagrafica p { margin: 0; }
+.tabella { border-collapse: collapse; width: 100%; }
+.tabella th, .tabella td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--c-border); }
+.tabella td.num { text-align: right; font-variant-numeric: tabular-nums; }
+ul.avviso { padding-left: 28px; }
+.form-hs .campo input:not([type=checkbox]), .form-hs .campo select { width: 100%; box-sizing: border-box; }
+label.check input[type=checkbox], label.check input[type=radio] { width: auto; padding: 0; margin: 3px 0 0; flex: none; border: 0; }
+.multi label.check { min-width: 200px; }

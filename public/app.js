@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  var WEB_VERSION = '1.5.0';
+  var WEB_VERSION = '1.6.0';
   var TOKEN_KEY = 'prv_token';        // sessionStorage: la sessione muore con la scheda
   // sessionStorage: copia di lavoro del preventivo aperto, solo in questa scheda (D26: rientrando si parte da un preventivo
   // nuovo). Sul server il preventivo si scrive solo con "Salva" (D24).
@@ -275,7 +275,7 @@
   function azzeraLavoro() {
     clearDraft();
     sync.ultimo = ''; sync.errore = ''; sync.stato = ''; state.verifica = null; state.documenti = null;
-    state.cliente.dettaglio = null; state.cliente.q = ''; state.catalogo.data = null;
+    state.cliente.dettaglio = null; state.cliente.q = ''; state.cliente.form = null; state.catalogo.data = null;
   }
 
   /** Chiude il preventivo corrente (rilascia il blocco) e ne inizia uno nuovo vuoto; modifiche non salvate → popup. */
@@ -1476,7 +1476,38 @@
   // ------------------------------------------------------------------ passo Cliente
   // Nella bozza (sessionStorage) restano solo gli ID scelti, mai i dati del cliente.
   function stepCliente(draft) {
+    if (state.cliente.form && window.PRV_CLIENTI) return [formCliente(state.cliente.form)];
     return draft.cliente && draft.cliente.id ? clienteScelto(draft) : clienteRicerca();
+  }
+
+  /** Practice delle aree scelte (chiavi "Practice › Ambito"): proposte come Aree di interesse (D8). */
+  function practiceBozza() {
+    var out = [];
+    (loadDraft().ambiti || []).forEach(function (k) {
+      var p = String(k).indexOf(SEP_PRACTICE) > 0 ? String(k).split(SEP_PRACTICE)[0] : '';
+      if (p && out.indexOf(p) < 0) out.push(p);
+    });
+    return out;
+  }
+
+  /** Form "Nuovo cliente" / "Completa anagrafica" (public/clienti.js); a fine salvataggio il cliente è quello scelto. */
+  function formCliente(f) {
+    var box = el('div', { class: 'form-cliente', id: 'formCliente' });
+    window.PRV_CLIENTI.form(box, {
+      modo: f.modo, cliente: f.cliente || null, referenteId: loadDraft().referente || '', practice: practiceBozza(),
+      onFatto: function (res) {
+        var d = loadDraft();
+        if (!d.cliente || d.cliente.id !== res.id) { d.cliente = { id: res.id }; d.referente = ''; }
+        if (res.referente) d.referente = res.referente;
+        saveDraft(d);
+        state.cliente.form = null;
+        state.cliente.dettaglio = null;
+        delete state.clienti[res.id];
+        render();
+      },
+      onAnnulla: function () { state.cliente.form = null; render(); }
+    });
+    return box;
   }
 
   function clienteRicerca() {
@@ -1529,7 +1560,10 @@
       el('label', { for: 'clienteQ', text: 'Cerca cliente' }), input,
       el('p', { class: 'hint', text: 'Nome, cognome, ragione sociale, P.IVA, codice fiscale o e-mail (anche di un referente).' }),
       status, list,
-      el('p', { class: 'hint', text: 'Cliente non presente? L\'inserimento di un cliente nuovo arriva con il prossimo aggiornamento.' })
+      el('div', { class: 'inline-actions' }, [el('span', { class: 'hint', text: 'Cliente non presente?' }),
+        el('button', { type: 'button', id: 'btnNuovoCliente', text: 'Crea nuovo cliente', on: { click: function () {
+          state.cliente.form = { modo: 'nuovo' }; render();
+        } } })])
     ];
   }
 
@@ -1565,9 +1599,21 @@
         return [el('dt', { text: x[0] }), el('dd', { text: x[1] })];
       })));
       var parts = [el('h2', { text: c.denominazione || '(senza nome)' }), dl];
+      // anagrafica incompleta per HubSpot (D11): avviso non bloccante + "Completa anagrafica"
+      if (c.mancanti) {
+        var refCur = loadDraft().referente || '';
+        var manca = c.mancanti.cliente.concat(refCur && c.mancanti.referenti[refCur] ? c.mancanti.referenti[refCur].map(function (x) {
+          return x + ' del contatto'; }) : []);
+        var btnComp = el('button', { type: 'button', id: 'btnCompletaAnagrafica', text: 'Completa anagrafica', on: { click: function () {
+          state.cliente.form = { modo: 'completa', cliente: c }; render();
+        } } });
+        parts.push(manca.length ? el('div', { class: 'avviso', id: 'avvisoAnagrafica' }, [
+          el('p', { text: 'Anagrafica incompleta per HubSpot: mancano ' + manca.join(', ') + '.' }), btnComp])
+          : el('div', { class: 'inline-actions' }, [btnComp]));
+      }
       if (c.referenti.length) {
         var sel = el('select', { id: 'clienteReferente', on: { change: function () {
-          var d = loadDraft(); d.referente = sel.value; saveDraft(d);
+          var d = loadDraft(); d.referente = sel.value; saveDraft(d); fill(c);
         } } }, [el('option', { value: '', text: '— nessun referente —' })].concat(c.referenti.map(function (r) {
           return el('option', { value: r.id, text: [r.cognome, r.nome].filter(Boolean).join(' ') + (r.email ? ' · ' + r.email : '') });
         })));
@@ -1585,6 +1631,7 @@
   var STEP_VIEWS = { pillar: stepPillar, cliente: stepCliente, ambito: stepAmbito, servizi: stepServizi, preventivo: stepPreventivo };
 
   function setStep(i) {
+    state.cliente.form = null;
     var d = loadDraft();
     d.step = i;
     saveDraft(d);
@@ -1598,9 +1645,15 @@
     var menu = document.getElementById('menuBox');
     menu.hidden = !state.user;
     document.getElementById('navCestino').hidden = !(state.user && state.user.profilo === 'admin');
+    document.getElementById('navHubspot').hidden = !(state.user && state.user.profilo === 'admin');
     menu.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-view') === state.view); });
     // tema del pillar solo dentro il preventivo; elenco, cestino e login in tema neutro
     applicaTema(state.user && state.view === 'home' ? (loadDraft().pillar || {}).nome : '');
+    if (state.user && state.view === 'hubspot' && state.user.profilo === 'admin' && window.PRV_CLIENTI) {
+      app.replaceChildren();
+      window.PRV_CLIENTI.export(app);
+      return;
+    }
     if (state.user && (state.view === 'lista' || state.view === 'cestino') && window.PRV_LISTA) {
       app.replaceChildren();
       window.PRV_LISTA.render(app, { cestino: state.view === 'cestino', user: state.user });

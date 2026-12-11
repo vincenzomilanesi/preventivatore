@@ -76,6 +76,8 @@ function importHubspot_(table, tipo, fileName) {
 var SCOPE_AZIENDA = function (o) { return o.TIPO === 'azienda'; };
 var SCOPE_PERSONA = function (o) { return o.TIPO === 'persona'; };
 var SCOPE_TUTTI = function () { return true; };
+/** D1: i clienti nuovi entrano solo con P.IVA o codice fiscale. */
+var CON_DOC = function (o) { return !!(o.PIVA || o.CF); };
 
 function importElibraPg_(table, now) {
   var p = prepareElibraPg_(table);
@@ -83,7 +85,7 @@ function importElibraPg_(table, now) {
   var m = mergeSource_(readTable_('Clienti'), p.records, {
     idField: 'ID_ELIBRA', scope: SCOPE_AZIENDA, fields: FIELDS.ELIBRA_AZIENDA, ownerField: 'ID_ELIBRA',
     fallbackKey: function (o) { return o.PIVA ? 'piva:' + o.PIVA : ''; },
-    idCol: 'ID_CLIENTE', prefix: 'CLI-', nextNum: counter_('CLI'), now: now, origine: 'elibra', tipo: 'azienda'
+    idCol: 'ID_CLIENTE', prefix: 'CLI-', nextNum: counter_('CLI'), now: now, origine: 'elibra', tipo: 'azienda', nuovoOk: CON_DOC
   });
   writeTable_('Clienti', m.rows);
   setCounter_('CLI', m.nextNum);
@@ -99,7 +101,8 @@ function importElibraPg_(table, now) {
     'Nuove: ' + m.nuovi + ' · aggiornate: ' + m.aggiornati + ' · invariate: ' + m.invariati +
       (m.agganciati ? ' (di cui ' + m.agganciati + ' unite a righe HubSpot per P.IVA)' : ''),
     'Scartate: ' + p.scarti.length + ' · avvisi: ' + p.avvisi.length + ' · P.IVA ripetute in eLibra: ' + p.doppioni.length,
-    'Non più presenti in eLibra (mantenute): ' + m.assenti.length]);
+    'Non più presenti in eLibra (mantenute): ' + m.assenti.length,
+    'Nuove senza P.IVA né CF (non inserite): ' + m.senzaDoc]);
 }
 
 function importElibraPf_(table, now) {
@@ -118,7 +121,7 @@ function importElibraPf_(table, now) {
   var mp = mergeSource_(clienti, p.persone, {
     idField: 'ID_ELIBRA', scope: SCOPE_PERSONA, fields: FIELDS.ELIBRA_PERSONA, ownerField: 'ID_ELIBRA',
     fallbackKey: function (o) { return o.CF ? 'cf:' + o.CF : ''; },
-    idCol: 'ID_CLIENTE', prefix: 'CLI-', nextNum: counter_('CLI'), now: now, origine: 'elibra', tipo: 'persona'
+    idCol: 'ID_CLIENTE', prefix: 'CLI-', nextNum: counter_('CLI'), now: now, origine: 'elibra', tipo: 'persona', nuovoOk: CON_DOC
   });
   var mr = mergeSource_(readTable_('Referenti'), p.referenti, {
     idField: 'ID_ELIBRA', scope: SCOPE_TUTTI, fields: FIELDS.ELIBRA_REFERENTE, ownerField: 'ID_ELIBRA',
@@ -137,7 +140,8 @@ function importElibraPf_(table, now) {
     'Clienti persona fisica: nuovi ' + mp.nuovi + ' · aggiornati ' + mp.aggiornati + ' · invariati ' + mp.invariati,
     'Referenti di aziende: nuovi ' + mr.nuovi + ' · aggiornati ' + mr.aggiornati + ' · invariati ' + mr.invariati,
     'Non importate: ' + p.scarti.length + ' · avvisi: ' + p.avvisi.length,
-    'Non più presenti in eLibra (mantenuti): persone ' + mp.assenti.length + ', referenti ' + mr.assenti.length]);
+    'Non più presenti in eLibra (mantenuti): persone ' + mp.assenti.length + ', referenti ' + mr.assenti.length,
+    'Persone nuove senza codice fiscale (non inserite): ' + mp.senzaDoc]);
 }
 
 function importAziende_(table, now) {
@@ -147,7 +151,7 @@ function importAziende_(table, now) {
     idField: 'ID_HUBSPOT', altField: 'ID_HUBSPOT_ALTRI', scope: SCOPE_AZIENDA, fields: FIELDS.HUBSPOT_AZIENDA,
     fieldsOnOwned: FIELDS.HUBSPOT_AZIENDA_SU_ELIBRA, ownerField: 'ID_ELIBRA', onMatch: { STATO_HUBSPOT: 'sincronizzato' },
     newDefaults: { STATO_HUBSPOT: 'sincronizzato' }, fallbackKey: function (o) { return o.PIVA ? 'piva:' + o.PIVA : ''; },
-    idCol: 'ID_CLIENTE', prefix: 'CLI-', nextNum: counter_('CLI'), now: now, origine: 'hubspot', tipo: 'azienda'
+    idCol: 'ID_CLIENTE', prefix: 'CLI-', nextNum: counter_('CLI'), now: now, origine: 'hubspot', tipo: 'azienda', nuovoOk: CON_DOC
   });
   writeTable_('Clienti', m.rows);
   setCounter_('CLI', m.nextNum);
@@ -165,7 +169,8 @@ function importAziende_(table, now) {
       (m.agganciati ? ' (di cui ' + m.agganciati + ' unite a clienti eLibra per P.IVA)' : ''),
     'Scartate: ' + p.scarti.length + ' · avvisi: ' + p.avvisi.length,
     'P.IVA doppie (unite): ' + p.doppioni.length + ' gruppi',
-    'Non più presenti in HubSpot (mantenute): ' + m.assenti.length]);
+    'Non più presenti in HubSpot (mantenute): ' + m.assenti.length,
+    'Nuove senza P.IVA né CF (non inserite): ' + m.senzaDoc]);
 }
 
 function importContatti_(table, now) {
@@ -186,7 +191,7 @@ function importContatti_(table, now) {
     idField: 'ID_HUBSPOT', scope: SCOPE_PERSONA, fields: FIELDS.HUBSPOT_PERSONA, fieldsOnOwned: FIELDS.HUBSPOT_PERSONA_SU_ELIBRA,
     ownerField: 'ID_ELIBRA', onMatch: { STATO_HUBSPOT: 'sincronizzato' }, newDefaults: { STATO_HUBSPOT: 'sincronizzato' },
     fallbackKey: function (o) { return o.CF ? 'cf:' + o.CF : ''; },
-    idCol: 'ID_CLIENTE', prefix: 'CLI-', nextNum: counter_('CLI'), now: now, origine: 'hubspot', tipo: 'persona'
+    idCol: 'ID_CLIENTE', prefix: 'CLI-', nextNum: counter_('CLI'), now: now, origine: 'hubspot', tipo: 'persona', nuovoOk: CON_DOC
   });
   var mr = mergeSource_(readTable_('Referenti'), p.referenti, {
     idField: 'ID_HUBSPOT', scope: SCOPE_TUTTI, fields: FIELDS.HUBSPOT_REFERENTE, fieldsOnOwned: FIELDS.HUBSPOT_REFERENTE_SU_ELIBRA,
@@ -209,7 +214,8 @@ function importContatti_(table, now) {
       'Clienti persona fisica (fase oltre Lead): nuovi ' + mp.nuovi + ' · aggiornati ' + mp.aggiornati + ' · invariati ' +
         mp.invariati,
       'Non importati: ' + p.scarti.length + ' · avvisi: ' + p.avvisi.length,
-      'Non più presenti in HubSpot (mantenuti): referenti ' + mr.assenti.length + ', persone ' + mp.assenti.length]);
+      'Non più presenti in HubSpot (mantenuti): referenti ' + mr.assenti.length + ', persone ' + mp.assenti.length,
+      'Persone nuove senza codice fiscale (non inserite): ' + mp.senzaDoc]);
 }
 
 /** Aggancio di riserva dei referenti: stessa azienda + stesso nominativo (in qualunque ordine). */

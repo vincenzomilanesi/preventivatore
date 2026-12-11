@@ -13,7 +13,7 @@
  *   OTP_TTL_MIN           validità codice OTP in minuti (default 10)
  *   SESSION_TTL_MIN       durata sessione in minuti, rinnovata a ogni chiamata (default 240, max 360)
  */
-var APP_VERSION = '1.5.0';
+var APP_VERSION = '1.6.0';
 
 /**
  * Valori ammessi nelle tendine del foglio Utenti (create da "Inizializza / verifica struttura").
@@ -34,9 +34,21 @@ var REGISTRO_SCHEMA = {
   Utenti: ['EMAIL', 'NOME', 'COGNOME', 'DIP', 'RUOLO', 'PROFILO', 'ATTIVO'],
   Clienti: ['ID_CLIENTE', 'ID_ELIBRA', 'ID_HUBSPOT', 'ID_HUBSPOT_ALTRI', 'CLIENTE_ELIBRA', 'TIPO', 'RAGIONE_SOCIALE', 'NOME', 'COGNOME', 'PIVA', 'CF',
             'EMAIL', 'TELEFONO', 'INDIRIZZO', 'CAP', 'CITTA', 'PROVINCIA', 'PAESE', 'DOMINIO', 'ORIGINE',
-            'STATO_HUBSPOT', 'CREATO_DA', 'CREATO_IL', 'AGGIORNATO_IL', 'ESPORTATO_IL', 'RICERCA'],
+            'STATO_HUBSPOT', 'CREATO_DA', 'CREATO_IL', 'AGGIORNATO_IL', 'ESPORTATO_IL', 'RICERCA',
+            // v1.5: campi del template di import HubSpot (SPEC v1.5 §2) e tracciamento dell'export
+            'SDI', 'PEC', 'TITOLO', 'CELLULARE', 'LINGUA', 'PROFESSIONE', 'QUALIFICA', 'SETTORE', 'AREE_INTERESSE', 'FASE',
+            'TIPO_CONTATTO', 'ORIGINE_CONTATTO', 'SEGNALATORE', 'SEGNALATORE_ESTERNO', 'EVENTO', 'NETWORK',
+            'CONSENSO_TRATTAMENTO', 'CAMPI_AGGIORNATI', 'LOTTO_EXPORT'],
   Referenti: ['ID_REFERENTE', 'ID_ELIBRA', 'ID_HUBSPOT', 'ID_CLIENTE', 'NOME', 'COGNOME', 'EMAIL', 'TELEFONO', 'ORIGINE',
-              'STATO_HUBSPOT', 'CREATO_DA', 'CREATO_IL', 'AGGIORNATO_IL', 'ESPORTATO_IL', 'RICERCA'],
+              'STATO_HUBSPOT', 'CREATO_DA', 'CREATO_IL', 'AGGIORNATO_IL', 'ESPORTATO_IL', 'RICERCA',
+              'CF', 'PEC', 'TITOLO', 'CELLULARE', 'LINGUA', 'PROFESSIONE', 'QUALIFICA', 'SETTORE', 'AREE_INTERESSE', 'FASE',
+              'TIPO_CONTATTO', 'ORIGINE_CONTATTO', 'SEGNALATORE', 'SEGNALATORE_ESTERNO', 'EVENTO', 'NETWORK',
+              'CONSENSO_TRATTAMENTO', 'CAMPI_AGGIORNATI', 'LOTTO_EXPORT'],
+  // tendine del template HubSpot: stesse colonne del foglio "Opzioni scelta" (si incollano da lì)
+  Liste_HubSpot: ['Province', 'Regioni', 'Nazioni', 'Professione', 'Titolo', 'Settore', 'Aree di interesse', 'Network',
+                  'Consensi', 'Stato cliente', 'Segnalatore', 'Lingua', 'Fase del ciclo di vita',
+                  'Tipo contatto (non potenziale cliente)', 'Origine'],
+  Export_HubSpot: ['LOTTO', 'TS', 'UTENTE', 'NUOVI', 'AGGIORNAMENTI', 'RIGHE', 'FILE_ID', 'FILE_NOME', 'AVVISI'],
   Report_import: ['TS', 'IMPORT', 'ESITO', 'ID_HUBSPOT', 'NOME', 'DETTAGLIO'],
   Report_catalogo: ['TS', 'ESITO', 'FOGLIO', 'RIGA', 'ID', 'REGOLA', 'MESSAGGIO'],
   Entita: ['ENTITA', 'RAGIONE_SOCIALE', 'SEDE_LEGALE', 'SEDI', 'PIVA', 'CF', 'PEC', 'TELEFONO', 'EMAIL', 'SITO',
@@ -98,7 +110,7 @@ var STATI_PREVENTIVO = ['Bozza', 'Da approvare', 'Approvato', 'Rifiutato'];
 var LIMITI_TESTO = { oggetto: 200, oggettoInterno: 200, descrizione: 1500, cliente: 200, pagamento: 300, iban: 40 };
 
 /** Fogli scritti come testo semplice (formato @): CAP, P.IVA e ID HubSpot non devono diventare numeri. */
-var TEXT_SHEETS = ['Clienti', 'Referenti', 'Report_import', 'Report_catalogo', 'Entita'];
+var TEXT_SHEETS = ['Clienti', 'Referenti', 'Report_import', 'Report_catalogo', 'Entita', 'Liste_HubSpot', 'Export_HubSpot'];
 
 /**
  * Colonne degli export HubSpot (chiave logica → intestazioni ammesse, italiano e inglese).

@@ -396,7 +396,7 @@ function mergeSource_(existing, incoming, opt) {
     }
   });
   var used = {};
-  var res = { nuovi: 0, aggiornati: 0, invariati: 0, agganciati: 0, assenti: [], nextNum: opt.nextNum };
+  var res = { nuovi: 0, aggiornati: 0, invariati: 0, agganciati: 0, senzaDoc: 0, assenti: [], nextNum: opt.nextNum };
   incoming.forEach(function (rec) {
     var keys = [str(rec[opt.idField])].concat(opt.altField ? str(rec[opt.altField]).split(';') : []).filter(String);
     var at = -1;
@@ -416,11 +416,17 @@ function mergeSource_(existing, incoming, opt) {
       set(opt.idField, rec[opt.idField]);
       if (opt.altField) set(opt.altField, rec[opt.altField]);
       fields.forEach(function (f) { set(f, rec[f]); });
-      Object.keys(opt.onMatch || {}).forEach(function (f) { set(f, opt.onMatch[f]); });
+      Object.keys(opt.onMatch || {}).forEach(function (f) {
+        // un record in attesa di export verso HubSpot resta in attesa (non si perde l'aggiornamento)
+        if (f === 'STATO_HUBSPOT' && /^da /.test(str(o[f]))) return;
+        set(f, opt.onMatch[f]);
+      });
       var rt = searchText_(o);
       if (str(o.RICERCA) !== rt) { o.RICERCA = rt; changed = true; }
       if (fb) res.agganciati++;
       if (changed) { o.AGGIORNATO_IL = opt.now; res.aggiornati++; } else res.invariati++;
+    } else if (opt.nuovoOk && !opt.nuovoOk(rec)) {
+      res.senzaDoc++;   // D1: un cliente nuovo senza P.IVA né CF non entra in anagrafica
     } else {
       var n = {};
       n[opt.idCol] = opt.prefix + String(res.nextNum++).padStart(6, '0');

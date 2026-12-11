@@ -16,8 +16,8 @@ Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HAN
 | v1.4: livello **Practice** (19 practice del documento dello Studio + "Controllo di gestione e performance management"): foglio `PRACTICE`, colonna `SERVIZI.PRACTICE`, menu "Allinea practice", passo Ambito a blocchi Practice › Ambito | **online** (1.4.0, 03/12; catalogo `20261203-172830`) |
 | v1.2: tutti vedono e modificano tutti i preventivi; gerarchia riattivabile con il parametro `permessi_gerarchia` = Sì | **online** (1.2.0, 02/12) |
 | Pillar secondari nel preventivo (principale + secondari con i loro ambiti/servizi) | **in analisi** (`docs/SPEC_pillar_secondari.md`) |
-| v1.5: utente unico con lista d'attesa, solo Salva (niente salvataggio automatico), velo d'attesa, menu "Azzera preventivi di prova" | **pronta** sul ramo `claude/awesome-clarke-s4w1bm` (`docs/HANDOFF_2026-12-11.md`) |
-| Clienti: pulizia senza P.IVA/CF, cliente nuovo, completa anagrafica, export HubSpot (tranche B di `docs/SPEC_v1_5.md`) | da fare (serve il template HubSpot) |
+| v1.5: utente unico con lista d'attesa, solo Salva (niente salvataggio automatico), velo d'attesa, menu "Azzera preventivi di prova" | in produzione (11/12) |
+| Clienti: pulizia senza P.IVA/CF, cliente nuovo, completa anagrafica, export HubSpot (tranche B di `docs/SPEC_v1_5.md`) | **v1.6.0 pronta** sul ramo `claude/awesome-clarke-s4w1bm` (`docs/HANDOFF_2026-12-11.md` §00bis) |
 | Export Excel | da fare (`docs/HANDOFF_2026-12-02.md` §7) |
 
 Analisi della v1: `docs/SPEC_v1_preventivi.md`. **Prossima versione: `docs/SPEC_v1_5.md`** (decisioni D1–D32 dell'11/12:

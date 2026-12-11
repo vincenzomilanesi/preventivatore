@@ -10,6 +10,7 @@ function onOpen() {
     .addItem('Sblocca utente (limite codici OTP)', 'menuSbloccaUtente')
     .addSeparator()
     .addItem('Importa anagrafiche (eLibra o HubSpot)', 'menuImportaHubspot')
+    .addItem('Pulisci clienti senza P.IVA né CF', 'menuPulisciClientiSenzaDoc')
     .addItem('Verifica e pubblica catalogo', 'menuPubblicaCatalogo')
     .addItem('Allinea pillar ufficiali', 'menuAllineaPillar')
     .addItem('Allinea practice', 'menuAllineaPractice')
@@ -33,8 +34,9 @@ function menuVerifica() {
 
 function menuSvuotaCache() {
   CacheService.getScriptCache().remove('users_v1');
+  CacheService.getScriptCache().remove(HS_LISTE_CACHE);
   svuotaCacheFogli_();
-  SpreadsheetApp.getUi().alert('Cache svuotata (utenti, parametri, entità).');
+  SpreadsheetApp.getUi().alert('Cache svuotata (utenti, parametri, entità, liste HubSpot).');
 }
 
 /**
@@ -159,6 +161,12 @@ function setupStructure_() {
     out.push('+ cartella Drive "catalogo" creata (versioni pubblicate del catalogo)');
   }
   out.push(installaTriggerAccessi_());
+  CacheService.getScriptCache().remove(HS_LISTE_CACHE);
+  var lh = listeHubspotPure_(readTable_('Liste_HubSpot'));
+  out.push(listeOk_(lh) ? '✔ Liste_HubSpot: ' + lh.Nazioni.length + ' nazioni, ' + lh.Professione.length + ' professioni, ' +
+    lh['Aree di interesse'].length + ' aree di interesse'
+    : '⚠ Liste_HubSpot vuoto: incollare il foglio "Opzioni scelta" del template di import HubSpot (da A1)');
+  if (!props.getProperty('EXPORT_HS_FOLDER_ID')) { cartellaExportHs_(); out.push('+ cartella Drive "export_hubspot" creata'); }
   ['ALLOWED_DOMAINS', 'DB_CATALOGO_ID'].forEach(function (k) {
     if (!props.getProperty(k)) out.push('⚠ manca la proprietà script ' + k + ' (da impostare a mano)');
   });

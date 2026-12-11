@@ -32,7 +32,7 @@ Menu admin "Pulisci clienti senza P.IVA/CF": anteprima (conteggi per fonte) → 
 | D4 | Obbligatori fiscali: **P.IVA per le aziende, CF per le persone fisiche** (esteri: identificativo estero accettato senza controllo formato italiano) |
 | D5 | Form in due blocchi: **Azienda = Cliente**, **Contatto = Referente** ("alla c.a."). Persona fisica: il contatto è il cliente, il blocco Azienda sparisce |
 | D6 | **Tutti i campi del form HubSpot**, obbligatori come HubSpot (Titolo, Nome, Cognome, E-mail, Lingua, Professione, Nazione, Area di interesse, Origine, Consenso trattamento) + D4 |
-| D7 | Valori delle tendine dal **template HubSpot** (in arrivo) |
+| D7 | Valori delle tendine dal **template HubSpot** (foglio "Opzioni scelta" → Liste_HubSpot, B6) |
 | D8 | Area di interesse **precompilata dalle practice** del preventivo, modificabile |
 | D9 | Solo "Consenso al trattamento" (obbligatorio, dicitura "raccolto dal cliente"); marketing e tracciamento **non nel form**, vuoti nell'export. Da far confermare a chi segue la privacy |
 | D10 | Tracciato dell'export = **template HubSpot come master** (+ distinzione Nuovo/Aggiornamento e ID HubSpot) |
@@ -41,6 +41,29 @@ Menu admin "Pulisci clienti senza P.IVA/CF": anteprima (conteggi per fonte) → 
 | D13 | Export a **lotti**: solo record `da esportare` / `da aggiornare` → `esportato` + data + n. lotto; registro `Export_HubSpot` (data, utente, n. record, file). Lotto passato **riscaricabile** dal file su Drive senza cambiare stati |
 | D14 | Export **dal portale, solo admin**; menu del foglio come riserva |
 | D15 | **Nessun export eLibra** (censimento manuale; riconciliazione al prossimo import su P.IVA/CF) |
+
+Decisioni dopo l'analisi del template `[Bacciardi] Template per import HubSpot - upd 20261106 (1).xlsx` (11/12):
+
+| # | Decisione |
+|---|---|
+| B1 | Il template non ha l'ID HubSpot: in coda alle 44 colonne si aggiungono **"Record ID (contatto)" e "Record ID (azienda)"**, compilate per i record già in HubSpot |
+| B2 | Il "Settore" del **contatto** usa l'elenco delle **Professioni**, come nel template (il Settore dell'azienda usa i Settori) |
+| B3 | "Fase del ciclo di vita" proposta **Opportunità** (modificabile) per i nuovi; nei completamenti resta vuota (non si retrocede chi è già Cliente) |
+| B4 | File di export **.xlsx come il template** (Foglio1 + "Opzioni scelta") |
+| B5 | "Segnalatore" (sigle) visibile e **obbligatorio solo con Origine = Segnalatore**; "Segnalatore esterno" testo libero |
+| B6 | Tendine nel foglio **Liste_HubSpot** del Registro (copia di "Opzioni scelta"): si aggiornano incollando, senza rilascio |
+
+Realizzazione (v1.6.0, `apps-script/HubSpot.gs`, `public/clienti.js`):
+- Una riga dell'export per contatto: persona fisica = riga senza azienda; azienda = una riga per referente in attesa con i dati
+  azienda (o una riga solo azienda). Il referente non ha indirizzo: si usa quello dell'azienda (Nazione obbligatoria in HubSpot).
+- Aggiornamento (record con ID HubSpot): Record ID + nome + **solo i campi aggiunti** (`CAMPI_AGGIORNATI`); nuovo: tutti i campi.
+- Provincia salvata come sigla (PU) ed esportata con il nome del template + Regione calcolata; Italia salvata come "Italia"
+  (PDF) ed esportata "Italy"; aree di interesse ";A;B;"; titoli con lo spazio finale del template ("Dott. ").
+- "Consenso al trattamento" salvato in `CONSENSO_TRATTAMENTO` (il template non ha la colonna); consensi marketing vuoti (D9).
+- Un import HubSpot/eLibra non riporta a "sincronizzato" un record in attesa di export.
+- D14: export solo dal portale (pagina "Export HubSpot" per gli admin); la voce di menu del foglio non è stata fatta.
+- D1: menu "Pulisci clienti senza P.IVA né CF" (copia del Registro, poi cancellazione); gli import non inseriscono più clienti
+  nuovi senza P.IVA né CF (righe nel report).
 
 Base di partenza: ramo `claude/optimistic-pascal-iqqidl` (v0.5: `actClientiCreate_`, `actReferentiCreate_`, duplicati).
 

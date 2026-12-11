@@ -22,6 +22,7 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
   };
   const iter = (l) => ({ hasNext: () => l.length > 0, next: () => l.shift() });
   const folderObj = (pathName) => ({
+    getId: () => 'folder:' + pathName,
     getName: () => pathName.split('/').pop(),
     getFolders: () => iter([...new Set([...driveFiles.values()].map((f) => f.folder).filter(Boolean).concat([...folders]))]
       .filter((p) => p.startsWith(pathName + '/') && !p.slice(pathName.length + 1).includes('/')).map((p) => folderObj(p))),
@@ -38,6 +39,7 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
     },
   });
   const folders = new Set();
+  const created = new Map();
   const now = () => Date.now();
   const sheetObj = (name, book = sheets) => {
     const data = book[name];
@@ -132,6 +134,7 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
     },
     DriveApp: {
       getFolderById: (id) => {
+        if (id && String(id).startsWith('folder:')) return folderObj(String(id).slice(7));
         if (id && id === props.PREVENTIVI_FOLDER_ID) return folderObj('Preventivi');
         if (id && id === props.CATALOGO_FOLDER_ID) {
           return { createFile: (name, content, mime) => {
@@ -145,7 +148,7 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
       },
       getFileById: (id) => {
         if (id === 'registro') {
-          return { getParents: () => iter([{ getName: () => 'PREVENTIVATORE' }]),
+          return { getParents: () => iter([folderObj('PREVENTIVATORE')]),
             makeCopy: (name, folder) => { if (!folder) throw new Error('makeCopy senza cartella');
               copies.push({ name, data: JSON.parse(JSON.stringify(sheets)) }); return { getName: () => name }; } };
         }
@@ -153,6 +156,7 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
           return { makeCopy: (name, folder) => { if (!folder) throw new Error('makeCopy senza cartella');
             copies.push({ name, data: JSON.parse(JSON.stringify(catalogo)) }); return { getName: () => name }; } };
         }
+        if (created.has(id)) return { setTrashed: (v) => { created.get(id).trashed = !!v; } };
         const f = driveFiles.get(id);
         if (!f) throw new Error('file not found');
         return fileObj(id);
@@ -168,6 +172,16 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
           insertSheet: (n) => { if (catalogo[n]) throw new Error('foglio già esistente: ' + n); catalogo[n] = []; return sheetObj(n, catalogo); } };
       },
       flush() {},
+      // file Google Sheets creati dallo script (export HubSpot): {name, book: {foglio: righe}, order: [fogli]}
+      create: (name) => {
+        const id = 'ss-' + (created.size + 1);
+        const rec = { name, book: { Sheet1: [] }, order: ['Sheet1'], trashed: false };
+        created.set(id, rec);
+        const sh = (n) => Object.assign(sheetObj(n, rec.book), {
+          setName: (nn) => { rec.book[nn] = rec.book[n]; delete rec.book[n]; rec.order[rec.order.indexOf(n)] = nn; n = nn; } });
+        return { getId: () => id, getSheets: () => rec.order.map((n) => sh(n)),
+          insertSheet: (n) => { rec.book[n] = []; rec.order.push(n); return sh(n); } };
+      },
       // finestre del menu: registrate in `alerts`; le risposte YES_NO si prendono da `answers` (default YES)
       getUi: () => ({
         ButtonSet: { OK: 'OK', YES_NO: 'YES_NO', OK_CANCEL: 'OK_CANCEL' }, Button: { YES: 'YES', NO: 'NO', OK: 'OK', CANCEL: 'CANCEL' },
@@ -177,7 +191,14 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
         alert: (title, msg, buttons) => { alerts.push({ title, msg, buttons }); return buttons === 'YES_NO' ? (answers.shift() || 'YES') : 'OK'; },
       }),
     },
-    ScriptApp: { getProjectTriggers: () => triggers.slice(),
+    // export xlsx simulato: il "file" è il JSON dei fogli del Google Sheet temporaneo
+    UrlFetchApp: { fetch: (url, opt) => {
+      const m = /\/d\/([^/]+)\/export\?format=xlsx/.exec(url);
+      const rec = m && created.get(m[1]);
+      if (!rec || !/^Bearer /.test(((opt || {}).headers || {}).Authorization || '')) return { getResponseCode: () => 404 };
+      return { getResponseCode: () => 200, getBlob: () => ctx.Utilities.newBlob(JSON.stringify(rec.book), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'x') };
+    } },
+    ScriptApp: { getOAuthToken: () => 'tok', getProjectTriggers: () => triggers.slice(),
       newTrigger: (fn) => { const t = { fn }; const b = { timeBased: () => b, everyMinutes: (n) => { t.min = n; return b; },
         create: () => { triggers.push({ getHandlerFunction: () => fn, min: t.min }); return t; } }; return b; } },
     Session: { getActiveUser: () => ({ getEmail: () => 'admin@test.invalid' }) },
@@ -207,7 +228,7 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
   };
   vm.createContext(ctx);
   const dir = path.join(root, 'apps-script');
-  for (const f of ['Config.gs', 'Logic.gs', 'Code.gs', 'Auth.gs', 'Accesso.gs', 'Setup.gs', 'Import.gs', 'Clienti.gs', 'Catalogo.gs', 'Preventivo.gs', 'Pulizia.gs', 'Brand.gs']) {
+  for (const f of ['Config.gs', 'Logic.gs', 'Code.gs', 'Auth.gs', 'Accesso.gs', 'Setup.gs', 'Import.gs', 'Clienti.gs', 'Catalogo.gs', 'Preventivo.gs', 'Pulizia.gs', 'HubSpot.gs', 'Brand.gs']) {
     vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
   }
   return {
@@ -224,6 +245,7 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
     alerts,
     answers,
     triggers,
+    created,
     catalogo,
     doPost: (obj) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(obj) } }).getContent()),
     lastOtp: (email) => {
@@ -266,7 +288,36 @@ export function seedSheets() {
     PreventiviContenuti: [schema().PreventiviContenuti.slice()],
     StoricoPreventivi: [schema().StoricoPreventivi.slice()],
     Contatori: [['CHIAVE', 'VALORE'], ['PRV-2026', 0]],
+    Liste_HubSpot: listeHubspotFixture(),
+    Export_HubSpot: [schema().Export_HubSpot.slice()],
   };
+}
+
+/**
+ * Tendine HubSpot inventate (stessa struttura del foglio "Opzioni scelta" del template): province e nazioni vere ma
+ * ridotte, il resto di fantasia. "Aree di interesse" in una cella ";A;B;" come nel template; "Dott. " con lo spazio.
+ */
+export function listeHubspotFixture() {
+  const col = {
+    Province: ['Ancona', 'Milano', 'Pesaro-Urbino', 'Roma', 'Sud Sardegna'],
+    Regioni: ['Lazio', 'Lombardia', 'Marche', 'Sardegna'],
+    Nazioni: ['France', 'Germany', 'Italy', 'San Marino', 'Switzerland'],
+    Professione: ['Avvocato', 'Imprenditore / Vertice aziendale', 'Privato', 'Responsabile HR / Personale'],
+    Titolo: ['Avv.', 'Dott. ', 'Dott.ssa', 'Sig.', 'Sig.ra'],
+    Settore: ['Automotive', 'Meccanica, macchinari e impianti industriali', 'Real Estate'],
+    'Aree di interesse': [';Corporate Law;Labour Law;Tax;M&A;Succession & Estate Planning;'],
+    Network: ['Rete Prova'],
+    Consensi: ['Sì', 'No'],
+    'Stato cliente': ['Cliente attuale', 'Cliente potenziale'],
+    Segnalatore: ['XA', 'XB'],
+    Lingua: ['Italiano', 'Inglese'],
+    'Fase del ciclo di vita': ['Lead', 'Opportunità', 'Cliente'],
+    'Tipo contatto (non potenziale cliente)': ['Network', 'Altro'],
+    Origine: ['Digital Marketing', 'Contatto diretto / telefonata', 'Segnalatore', 'Altro'],
+  };
+  const hdr = schema().Liste_HubSpot;
+  const n = Math.max(...hdr.map((h) => col[h].length));
+  return [hdr.slice()].concat(Array.from({ length: n }, (_, i) => hdr.map((h) => col[h][i] ?? '')));
 }
 
 /** Clienti e referenti inventati (dominio test.invalid) per il server di sviluppo e i test. */

@@ -24,6 +24,12 @@ function routes_() {
     'app.bootstrap':   { fn: actBootstrap_, auth: true },
     'clienti.search':  { fn: actClientiSearch_, auth: true },
     'clienti.get':     { fn: actClientiGet_, auth: true },
+    'clienti.liste':   { fn: actClientiListe_, auth: true },
+    'clienti.crea':    { fn: actClientiCrea_, auth: true },
+    'clienti.completa': { fn: actClientiCompleta_, auth: true },
+    'hubspot.stato':   { fn: actHubspotStato_, auth: true, admin: true },
+    'hubspot.export':  { fn: actHubspotExport_, auth: true, admin: true },
+    'hubspot.scarica': { fn: actHubspotScarica_, auth: true, admin: true },
     'catalogo.pillar': { fn: actCatalogoPillar_, auth: true },
     'catalogo.servizi': { fn: actCatalogoServizi_, auth: true },
     'studio.dati':     { fn: actStudioDati_, auth: true },
@@ -70,7 +76,7 @@ function doPost(e) {
     var data = route.fn(req.payload || {}, user, req);
     return json_({ ok: true, data: data === undefined ? null : data });
   } catch (err) {
-    if (err && err.code) return json_({ ok: false, error: err.code });
+    if (err && err.code) return json_(err.extra ? { ok: false, error: err.code, extra: err.extra } : { ok: false, error: err.code });
     log_('ERROR', req.action, user ? user.email : '', String(err && err.stack || err));
     return json_({ ok: false, error: 'SERVER_ERROR' });
   }

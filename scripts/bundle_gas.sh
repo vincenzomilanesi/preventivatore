@@ -10,7 +10,7 @@ VER=$(grep -oP "APP_VERSION = '\K[^']+" apps-script/Config.gs)
 {
   echo "// Preventivatore Bacciardi Partners – backend Apps Script v$VER (file unico: Config + Logic + Code + Auth + Accesso + Setup + Import + Clienti + Catalogo + Preventivo + Pulizia + Brand)"
   echo "// Generato da scripts/bundle_gas.sh – non modificare qui: modificare apps-script/*.gs"
-  for f in Config Logic Code Auth Accesso Setup Import Clienti Catalogo Preventivo Pulizia Brand; do
+  for f in Config Logic Code Auth Accesso Setup Import Clienti Catalogo Preventivo Pulizia HubSpot Brand; do
     echo
     echo "// ===================================================================== $f.gs"
     cat "apps-script/$f.gs"

@@ -20,10 +20,12 @@ function actClientiGet_(p) {
   if (!/^CLI-\d{6}$/.test(id)) fail_('NOT_FOUND');
   var c = rowsWhere_('Clienti', 'ID_CLIENTE', id)[0];
   if (!c) fail_('NOT_FOUND');
-  var refs = rowsWhere_('Referenti', 'ID_CLIENTE', id).map(function (r) {
-    return { id: r.ID_REFERENTE, nome: r.NOME, cognome: r.COGNOME, email: r.EMAIL, telefono: r.TELEFONO };
+  var righeRef = rowsWhere_('Referenti', 'ID_CLIENTE', id);
+  var refs = righeRef.map(function (r) {
+    return { id: r.ID_REFERENTE, nome: r.NOME, cognome: r.COGNOME, email: r.EMAIL, telefono: r.TELEFONO, hs: campiHs_(r, 'contatto') };
   }).sort(function (a, b) { return (a.cognome + a.nome).localeCompare(b.cognome + b.nome, 'it'); });
-  var out = { id: c.ID_CLIENTE, denominazione: clienteLabel_(c), referenti: refs };
+  var out = { id: c.ID_CLIENTE, denominazione: clienteLabel_(c), referenti: refs,
+    hs: campiHs_(c, c.TIPO === 'persona' ? 'contatto' : 'azienda'), mancanti: mancantiHsPure_(c, righeRef) };
   ['CLIENTE_ELIBRA', 'TIPO', 'RAGIONE_SOCIALE', 'NOME', 'COGNOME', 'PIVA', 'CF', 'EMAIL', 'TELEFONO', 'INDIRIZZO', 'CAP', 'CITTA',
     'PROVINCIA', 'PAESE', 'ORIGINE', 'STATO_HUBSPOT'].forEach(function (k) { out[k.toLowerCase()] = c[k]; });
   return out;
@@ -79,4 +81,11 @@ function rebuildClientiIndex_() {
 /** Da chiamare dopo ogni modifica a Clienti o Referenti. */
 function invalidateClientiIndex_() {
   CacheService.getScriptCache().remove(CLIENTI_IDX_KEY + '_n');
+}
+
+/** Valori dei campi HubSpot di una riga (per il form di completamento): blocco + indirizzo per i clienti. */
+function campiHs_(r, blocco) {
+  var o = {};
+  HS_BLOCCHI[blocco].concat(r.ID_CLIENTE && !r.ID_REFERENTE ? HS_BLOCCHI.indirizzo : []).forEach(function (k) { o[k] = r[k] || ''; });
+  return o;
 }
