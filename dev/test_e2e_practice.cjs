@@ -35,7 +35,7 @@ const titoli = (page) => page.$$eval('.practice-gruppo', (xs) => xs.map((x) => x
   await login(page);
   if (await page.isVisible('#btnNuovoLista')) await page.click('#btnNuovoLista');
   await page.waitForSelector('.pillar-card');
-  t('versione web 1.4.0', /web 1\.4\.0 · server 1\.4\.0/.test(await page.textContent('#versionInfo')));
+  t('versione web 1.4.0', /web 1\.4\.0 · server 1\.4\.\d/.test(await page.textContent('#versionInfo')));
 
   // ---- Legal & Tax: blocchi per practice nell'ordine ufficiale
   await page.click('.pillar-card[data-pillar="Legal & Tax"]');

@@ -14,6 +14,7 @@ function onOpen() {
     .addItem('Allinea pillar ufficiali', 'menuAllineaPillar')
     .addItem('Allinea practice', 'menuAllineaPractice')
     .addSeparator()
+    .addItem('Azzera preventivi di prova', 'menuAzzeraProve')
     .addItem('Dati di prova (utente test)', 'menuDatiProva')
     .addToUi();
 }

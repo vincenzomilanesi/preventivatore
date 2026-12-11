@@ -17,14 +17,19 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
   const fileObj = (id) => {
     const f = driveFiles.get(id);
     return { getId: () => id, getName: () => f.name, getUrl: () => `https://drive.google.com/file/d/${id}/view`,
+      setTrashed: (v) => { f.trashed = !!v; },
       getBlob: () => ({ getDataAsString: () => f.content, getBytes: () => [...Buffer.from(f.content, 'utf8')] }) };
   };
   const iter = (l) => ({ hasNext: () => l.length > 0, next: () => l.shift() });
   const folderObj = (pathName) => ({
+    getName: () => pathName.split('/').pop(),
+    getFolders: () => iter([...new Set([...driveFiles.values()].map((f) => f.folder).filter(Boolean).concat([...folders]))]
+      .filter((p) => p.startsWith(pathName + '/') && !p.slice(pathName.length + 1).includes('/')).map((p) => folderObj(p))),
+    getFiles: () => iter([...driveFiles.entries()].filter(([, f]) => f.folder === pathName && !f.trashed).map(([id]) => fileObj(id))),
     getFoldersByName: (n) => iter([...new Set([...driveFiles.values()].map((f) => f.folder))].filter((p) => p === pathName + '/' + n)
       .concat(folders.has(pathName + '/' + n) ? [pathName + '/' + n] : []).slice(0, 1).map((p) => folderObj(p))),
     createFolder: (n) => { folders.add(pathName + '/' + n); return folderObj(pathName + '/' + n); },
-    getFilesByName: (n) => iter([...driveFiles.entries()].filter(([, f]) => f.folder === pathName && f.name === n).map(([id]) => fileObj(id))),
+    getFilesByName: (n) => iter([...driveFiles.entries()].filter(([, f]) => f.folder === pathName && f.name === n && !f.trashed).map(([id]) => fileObj(id))),
     createFile: (a, content, mime) => {
       const id = 'file-' + (driveFiles.size + 1);
       if (typeof a === 'string') driveFiles.set(id, { name: a, content: String(content), mime, folder: pathName });
@@ -138,6 +143,11 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
         return { getFiles: () => { const l = files.slice(); return { hasNext: () => l.length > 0, next: () => l.shift() }; } };
       },
       getFileById: (id) => {
+        if (id === 'registro') {
+          return { getParents: () => iter([{ getName: () => 'PREVENTIVATORE' }]),
+            makeCopy: (name, folder) => { if (!folder) throw new Error('makeCopy senza cartella');
+              copies.push({ name, data: JSON.parse(JSON.stringify(sheets)) }); return { getName: () => name }; } };
+        }
         if (catalogo && id === props.DB_CATALOGO_ID) {
           return { makeCopy: (name, folder) => { if (!folder) throw new Error('makeCopy senza cartella');
             copies.push({ name, data: JSON.parse(JSON.stringify(catalogo)) }); return { getName: () => name }; } };
@@ -148,7 +158,8 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
       },
     },
     SpreadsheetApp: {
-      getActive: () => ({ getSheetByName: (n) => (sheets[n] ? sheetObj(n) : null) }),
+      getActive: () => ({ getId: () => 'registro', getName: () => 'Preventivatore_Registro',
+        getSheetByName: (n) => (sheets[n] ? sheetObj(n) : null) }),
       newDataValidation: dvBuilder,
       openById: (id) => {
         if (!catalogo || id !== props.DB_CATALOGO_ID) throw new Error('not found');
@@ -158,10 +169,14 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
       flush() {},
       // finestre del menu: registrate in `alerts`; le risposte YES_NO si prendono da `answers` (default YES)
       getUi: () => ({
-        ButtonSet: { OK: 'OK', YES_NO: 'YES_NO' }, Button: { YES: 'YES', NO: 'NO' },
+        ButtonSet: { OK: 'OK', YES_NO: 'YES_NO', OK_CANCEL: 'OK_CANCEL' }, Button: { YES: 'YES', NO: 'NO', OK: 'OK', CANCEL: 'CANCEL' },
+        // prompt: risposta testuale da `answers` (stringa = OK con quel testo; null = Annulla)
+        prompt: (title, msg) => { alerts.push({ title, msg, buttons: 'PROMPT' }); const a = answers.shift();
+          return { getSelectedButton: () => (a === null ? 'CANCEL' : 'OK'), getResponseText: () => (a == null ? '' : String(a)) }; },
         alert: (title, msg, buttons) => { alerts.push({ title, msg, buttons }); return buttons === 'YES_NO' ? (answers.shift() || 'YES') : 'OK'; },
       }),
     },
+    Session: { getActiveUser: () => ({ getEmail: () => 'admin@test.invalid' }) },
     MailApp: { sendEmail: (m) => mails.push(m), getRemainingDailyQuota: () => 100 },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: {
@@ -188,7 +203,7 @@ export function createGas({ root, props = {}, sheets = {}, catalogo = null, file
   };
   vm.createContext(ctx);
   const dir = path.join(root, 'apps-script');
-  for (const f of ['Config.gs', 'Logic.gs', 'Code.gs', 'Auth.gs', 'Setup.gs', 'Import.gs', 'Clienti.gs', 'Catalogo.gs', 'Preventivo.gs', 'Brand.gs']) {
+  for (const f of ['Config.gs', 'Logic.gs', 'Code.gs', 'Auth.gs', 'Setup.gs', 'Import.gs', 'Clienti.gs', 'Catalogo.gs', 'Preventivo.gs', 'Pulizia.gs', 'Brand.gs']) {
     vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
   }
   return {
