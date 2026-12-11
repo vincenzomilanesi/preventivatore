@@ -54,7 +54,7 @@ function menuAzzeraProve() {
   if (r.getSelectedButton() !== ui.Button.OK) return;
   if (String(r.getResponseText() || '').trim() !== PROVE_CONFERMA) return ui.alert('Nessuna modifica: testo di conferma diverso da ' + PROVE_CONFERMA + '.');
   var esito;
-  try { esito = azzeraProve_(Session.getActiveUser().getEmail()); } catch (e) {
+  try { esito = azzeraProve_('menu del foglio'); } catch (e) {
     return ui.alert('Pulizia NON eseguita', String(e && e.message || e), ui.ButtonSet.OK);
   }
   ui.alert('Pulizia eseguita', 'Copia di sicurezza: ' + esito.backup + '\n\n' + esito.riepilogo.join('\n') +
