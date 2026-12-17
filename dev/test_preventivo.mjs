@@ -89,6 +89,30 @@ const contenuto = () => ({
   t('pagamento per entità modificabile sul preventivo', p.documenti[0].pagamento.testo === 'Bonifico a 30 giorni' && p.errori.length === 0);
   c5.pagamento.SLB.iban = 'XX123';
   t('IBAN non valido rifiutato', L.componiPreventivo_(cat, c5, ctx).errori.some((e) => /IBAN/.test(e.msg)));
+  // 1.7.0: T&M con più figure (profilo, tariffa, ore), PDF con solo totale o dettaglio per figura
+  const c6 = contenuto();
+  c6.servizi['ICL-NEG'] = { modalita: 'T&M', figure: [{ profilo: 'Socio', tariffa: '300', oreMin: '2', oreMax: '4' },
+    { profilo: 'Coll. Junior', tariffa: '100', oreMin: '10', oreMax: '12,5' }] };
+  p = L.componiPreventivo_(cat, c6, ctx);
+  const neg = p.documenti[0].servizi.find((s) => s.id === 'ICL-NEG');
+  t('T&M con 2 figure: 300×2–4 + 100×10–12,5 = 1600–2450, ore 12–16,5', p.errori.length === 0 && neg.min === 1600 && neg.max === 2450 &&
+    neg.oreMin === 12 && neg.oreMax === 16.5 && neg.figure.length === 2, JSON.stringify(p.errori) + JSON.stringify(neg));
+  let html = L.htmlPreventivo_(p, { i: 0, bozza: true });
+  t('PDF solo totale: ore complessive, niente profili', /complessivo 12–16,5 ore \(2 figure/.test(html) && !/Coll\. Junior/.test(html));
+  c6.servizi['ICL-NEG'].dettaglioFigure = true;
+  html = L.htmlPreventivo_(L.componiPreventivo_(cat, c6, ctx), { i: 0, bozza: true });
+  t('PDF dettaglio per figura: profilo, tariffa e importo di ciascuna', /class="figure"/.test(html) && /Socio/.test(html) && /Coll\. Junior/.test(html) &&
+    /600,00/.test(html), html.slice(html.indexOf('figure'), html.indexOf('figure') + 400));
+  const c7 = contenuto();
+  c7.servizi['ICL-NEG'] = { modalita: 'T&M', figure: [{ profilo: '', tariffa: '100', oreMin: '1', oreMax: '2' }] };
+  t('figura senza profilo rifiutata', L.componiPreventivo_(cat, c7, ctx).errori.some((e) => /profilo della figura 1/.test(e.msg)));
+  c7.servizi['ICL-NEG'].figure = [{ profilo: 'Socio', tariffa: '100', oreMin: '1', oreMax: '2' }, { profilo: 'Socio', tariffa: '90', oreMin: '1', oreMax: '2' }];
+  t('stesso profilo due volte rifiutato', L.componiPreventivo_(cat, c7, ctx).errori.some((e) => /due volte/.test(e.msg)));
+  c7.servizi['ICL-NEG'].figure = [];
+  t('T&M senza figure rifiutato', L.componiPreventivo_(cat, c7, ctx).errori.some((e) => /almeno una figura/.test(e.msg)));
+  const df = L.diffContenuto_(contenuto(), c6, {});
+  t('storico: figure e dettaglio nel PDF tra le differenze', df.some((x) => /figure T&M/.test(x[0]) && /Socio 300/.test(x[2])) &&
+    df.some((x) => /dettaglio per figura/.test(x[0])), JSON.stringify(df));
 }
 
 // ---------------------------------------------------------------- crea, blocco, salva, log

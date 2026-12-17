@@ -50,7 +50,7 @@ const righeServer = (page) => page.evaluate(() => window.PRV.api('preventivi.lis
   t('dominio esterno rifiutato', true);
   await login(page, 'mario.rossi@test.invalid');
   t('home: 5 passi e menu', (await page.locator('.stepper li').count()) === 5 && await page.isVisible('#navLista') && await page.isVisible('#navCestino'));
-  t('versioni in piè di pagina', /web 1\.6\.\d · server 1\.6\.\d · catalogo \d{8}-\d{6}/.test(await page.textContent('#versionInfo')));
+  t('versioni in piè di pagina', /web 1\.7\.\d · server 1\.7\.\d · catalogo \d{8}-\d{6}/.test(await page.textContent('#versionInfo')));
   t('nessuna bozza prima del pillar', (await page.textContent('#wizNumero')) === 'Nuovo preventivo');
   t('senza pillar: passi 2-5 e Avanti bloccati', await page.isDisabled('.stepper li:nth-child(2) button') &&
     await page.isDisabled('.stepper li:nth-child(5) button') && await page.isDisabled('text=Avanti →') &&
@@ -85,9 +85,24 @@ const righeServer = (page) => page.evaluate(() => window.PRV.api('preventivi.lis
   await page.click('.srv[data-id="ICL-NEG"] .modalita label:has-text("Time & Material")');
   await page.waitForSelector('#tariffa-ICL-NEG');
   t('T&M: ore precompilate dal catalogo', Number(await page.inputValue('#oreMin-ICL-NEG')) > 0);
-  await page.fill('#tariffa-ICL-NEG', '180');
+  // 1.7.0: più figure con tariffe diverse (Socio 100 + Coll. Junior 80 = 180 €/h su 6–10 h, stessi totali di prima)
+  await page.selectOption('#profilo-ICL-NEG', 'Socio');
+  await page.fill('#tariffa-ICL-NEG', '100');
   await page.fill('#oreMin-ICL-NEG', '6');
   await page.fill('#oreMax-ICL-NEG', '10');
+  await page.click('#addFig-ICL-NEG');
+  await page.waitForSelector('#profilo-ICL-NEG-1');
+  t('seconda figura: il profilo già usato non è selezionabile',
+    await page.locator('#profilo-ICL-NEG-1 option[value="Socio"]').isDisabled());
+  await page.selectOption('#profilo-ICL-NEG-1', 'Coll. Junior');
+  await page.fill('#tariffa-ICL-NEG-1', '80');
+  await page.fill('#oreMin-ICL-NEG-1', '6');
+  await page.fill('#oreMax-ICL-NEG-1', '10');
+  t('figure: budget del servizio = somma delle figure (1.080–1.800)', /1\.080,00.*1\.800,00/.test(await page.textContent('.srv[data-id="ICL-NEG"] .budget')) &&
+    /assegnate 12–20 h/.test(await page.textContent('.srv[data-id="ICL-NEG"] [data-nota]')));
+  await page.check('#dfig-ICL-NEG');
+  t('bozza: figure e dettaglio nel PDF', ((b) => b.figure.length === 2 && b.figure[1].profilo === 'Coll. Junior' && b.dettaglioFigure && b.tariffa === undefined)
+    ((await bozza(page)).servizi['ICL-NEG']));
   t('riepilogo con CPA e IVA nel passo Servizi', /Totale con CPA e IVA/.test(await page.textContent('#riepilogo')));
   t('passi 1–4 completati: ancora niente sul server', (await righeServer(page)) === 0 && !(await bozza(page)).id);
   await salvato(page);
@@ -155,6 +170,8 @@ const righeServer = (page) => page.evaluate(() => window.PRV.api('preventivi.lis
   t('anteprima BOZZA con oggetto, città corretta, note, IBAN', (await fr.locator('.bozza').count()) === 1 &&
     (await fr.locator('.ogg').textContent()).includes('mercato tedesco') && (await fr.locator('.cli').textContent()).includes('Fano') &&
     (await fr.locator('.note b').textContent()) === '30 giorni' && (await fr.locator('.pag').textContent()).includes('IT60X0542811101000000123456'));
+  t('anteprima: dettaglio per figura nel PDF', (await fr.locator('table.figure tr').count()) === 2 &&
+    /Coll\. Junior/.test(await fr.locator('table.figure').textContent()));
   t('anteprima: oggetto interno non stampato, CSP ok (font e logo)', !(await fr.locator('body').textContent()).includes('lead fiera') &&
     await page.evaluate(async () => { const d = document.querySelector('.doc-frame').contentDocument; await d.fonts.ready;
       return getComputedStyle(d.body).fontFamily.includes('Manrope') && d.querySelector('.logo img').naturalWidth > 0; }));

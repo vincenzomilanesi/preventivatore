@@ -43,7 +43,24 @@ async function otp(page, email) {
   await B.waitForSelector('#accessoInfo');
   const pub = await B.textContent('#accessoInfo');
   t('login senza e-mail: "in uso", nessuna e-mail mostrata', /in uso/i.test(pub) && !pub.includes('@'), pub);
-  await otp(B, 'bruno.head@test.invalid');
+  t('login senza e-mail: "Nessuno in coda: inserisci la tua e-mail per vedere il nome"',
+    pub.includes('Portale in uso da un collega. Nessuno in coda: inserisci la tua e-mail per vedere il nome.'), pub);
+  // codice sbagliato → "Richiedi un nuovo codice" (niente "Usa un'altra e-mail"), il vecchio codice non vale più
+  await B.fill('#email', 'bruno.head@test.invalid');
+  await B.click('button[type=submit]');
+  await B.waitForSelector('#otp');
+  const vecchio = (await (await B.request.get(`${BASE}/__dev/otp?email=bruno.head@test.invalid`)).json()).otp;
+  await B.fill('#otp', vecchio === '000000' ? '111111' : '000000');
+  await B.click('button[type=submit]');
+  await B.waitForSelector('.msg:has-text("Codice non corretto")');
+  t('codice sbagliato: "Richiedi un nuovo codice", nessun "Usa un\'altra e-mail"', await B.isVisible('#btnNuovoCodice') &&
+    !(await B.locator('text=altra e-mail').count()));
+  await B.click('#btnNuovoCodice');
+  await B.waitForSelector('.msg:has-text("Nuovo codice inviato")');
+  const nuovoCod = (await (await B.request.get(`${BASE}/__dev/otp?email=bruno.head@test.invalid`)).json()).otp;
+  t('nuovo codice inviato alla stessa e-mail', !!nuovoCod);
+  await B.fill('#otp', nuovoCod);
+  await B.click('button[type=submit]');
   await B.waitForSelector('#paginaAttesa');
   const att = await B.textContent('#paginaAttesa');
   t('dopo il codice: pagina d\'attesa, posizione 1, chi è dentro (nome ed e-mail)', att.includes('posizione 1') && att.includes('Mario Rossi') &&

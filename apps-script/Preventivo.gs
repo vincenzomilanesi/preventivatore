@@ -124,8 +124,15 @@ function ctxPreventivo_(contenuto, user, autoreDip) {
     entita: ent, utente: { email: user.email, nome: user.nome, cognome: user.cognome, dip: autoreDip || user.dip },
     oggi: oggi_(),
     aliquote: { cpa: num('cpa_percentuale', 4), iva: num('iva_percentuale', 22),
-      cpaEntita: (param_('cpa_entita') || 'SLB').split(';').map(function (x) { return x.trim(); }).filter(String) }
+      cpaEntita: (param_('cpa_entita') || 'SLB').split(';').map(function (x) { return x.trim(); }).filter(String) },
+    profiliTm: profiliTm_()
   };
+}
+
+/** Figure selezionabili nei servizi T&M: parametro profili_tm (separate da ;), altrimenti l'elenco standard. */
+function profiliTm_() {
+  var l = String(param_('profili_tm') || '').split(';').map(function (x) { return cleanText_(x, 60); }).filter(String);
+  return l.length ? uniq_(l) : PROFILI_TM_DEFAULT.slice();
 }
 
 function componiDa_(contenuto, user, autoreDip) {
@@ -476,6 +483,13 @@ function actStudioDati_(p, user) {
     }),
     capofila: { dip: user.dip, dipNome: d.NOME || '', head: d.HEAD || '' },
     aliquote: { cpa: num('cpa_percentuale', 4), iva: num('iva_percentuale', 22),
-      cpaEntita: (param_('cpa_entita') || 'SLB').split(';').map(function (x) { return x.trim(); }).filter(String) }
+      cpaEntita: (param_('cpa_entita') || 'SLB').split(';').map(function (x) { return x.trim(); }).filter(String) },
+    profiliTm: profiliTm_()
   };
+}
+
+/** Figure selezionabili nei servizi T&M: parametro profili_tm (separate da ;), altrimenti l'elenco standard. */
+function profiliTm_() {
+  var l = String(param_('profili_tm') || '').split(';').map(function (x) { return cleanText_(x, 60); }).filter(String);
+  return l.length ? uniq_(l) : PROFILI_TM_DEFAULT.slice();
 }

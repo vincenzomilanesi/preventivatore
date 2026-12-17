@@ -1404,12 +1404,31 @@ function componiPreventivo_(cat, draft, ctx) {
         if (imp === 0) W.push(nome + ': importo a corpo pari a zero.');
         r.importo = round2_(imp); r.lordoMin = r.importo; r.lordoMax = r.importo;
       } else {
-        var t = parseNum_(c.tariffa), a1 = parseNum_(c.oreMin), a2 = parseNum_(c.oreMax);
-        if (t === null || a1 === null || a2 === null) { e1('tariffa e ore (min e max) obbligatorie in Time & Material.'); return; }
-        if (isNaN(t) || isNaN(a1) || isNaN(a2)) { e1('tariffa o ore non valide.'); return; }
-        if (a2 < a1) { e1('ore massime inferiori alle minime.'); return; }
-        r.tariffa = round2_(t); r.oreMin = round2_(a1); r.oreMax = round2_(a2);
-        r.lordoMin = round2_(t * a1); r.lordoMax = round2_(t * a2);
+        // più figure, ognuna con tariffa e ore (1.7.0); i preventivi di prima hanno tariffa/ore sul servizio = una figura senza profilo
+        var legacy = !Array.isArray(c.figure);
+        var fig = legacy ? [{ profilo: '', tariffa: c.tariffa, oreMin: c.oreMin, oreMax: c.oreMax }] : c.figure;
+        if (!fig.length) { e1('aggiungi almeno una figura (profilo, tariffa e ore) in Time & Material.'); return; }
+        if (fig.length > FIGURE_TM_MAX) { e1('massimo ' + FIGURE_TM_MAX + ' figure.'); return; }
+        var figure = [], lMin = 0, lMax = 0, oMin = 0, oMax = 0, visti = {};
+        for (var k = 0; k < fig.length; k++) {
+          var f = fig[k] && typeof fig[k] === 'object' ? fig[k] : {};
+          var prof = cleanText_(f.profilo || '', 60), qual = prof ? '"' + prof + '"' : 'figura ' + (k + 1);
+          if (!legacy && !prof) { e1('scegli il profilo della figura ' + (k + 1) + '.'); return; }
+          if (prof && visti[prof]) { e1('profilo ' + qual + ' indicato due volte.'); return; }
+          visti[prof] = true;
+          var t = parseNum_(f.tariffa), a1 = parseNum_(f.oreMin), a2 = parseNum_(f.oreMax);
+          if (t === null || a1 === null || a2 === null) { e1(legacy ? 'tariffa e ore (min e max) obbligatorie in Time & Material.' : qual + ': tariffa e ore (min e max) obbligatorie.'); return; }
+          if (isNaN(t) || isNaN(a1) || isNaN(a2)) { e1(legacy ? 'tariffa o ore non valide.' : qual + ': tariffa o ore non valide.'); return; }
+          if (a2 < a1) { e1(legacy ? 'ore massime inferiori alle minime.' : qual + ': ore massime inferiori alle minime.'); return; }
+          var x1 = round2_(t * a1), x2 = round2_(t * a2);
+          figure.push({ profilo: prof, tariffa: round2_(t), oreMin: round2_(a1), oreMax: round2_(a2), importoMin: x1, importoMax: x2 });
+          lMin += x1; lMax += x2; oMin += a1; oMax += a2;
+        }
+        r.figure = figure;
+        r.dettaglioFigure = !legacy && !!c.dettaglioFigure;
+        r.oreMin = round2_(oMin); r.oreMax = round2_(oMax);
+        if (figure.length === 1) r.tariffa = figure[0].tariffa;
+        r.lordoMin = round2_(lMin); r.lordoMax = round2_(lMax);
       }
       r.min = round2_(r.lordoMin * (1 - sconto / 100));
       r.max = round2_(r.lordoMax * (1 - sconto / 100));
@@ -1524,8 +1543,21 @@ function htmlPreventivo_(p, opt) {
     if (s.opzionali.length) sub.push('Comprende anche: ' + s.opzionali.map(function (o) {
       return esc(o.testo) + (o.qta !== 1 ? ' (' + esc(fmtNum_(o.qta)) + (o.unita ? ' ' + esc(o.unita.toLowerCase()) : '') + ')' : '');
     }).join('; ') + '.');
-    if (s.modalita !== 'Corpo') sub.push('Tariffa ' + esc(fmtEuro_(s.tariffa)) + '/h, impegno stimato ' +
-      esc(s.oreMin === s.oreMax ? fmtNum_(s.oreMin) : fmtNum_(s.oreMin) + '–' + fmtNum_(s.oreMax)) + ' ore.');
+    if (s.modalita !== 'Corpo') {
+      var ore = function (a, b) { return esc(a === b ? fmtNum_(a) : fmtNum_(a) + '–' + fmtNum_(b)); };
+      var fig = s.figure || [{ profilo: '', tariffa: s.tariffa, oreMin: s.oreMin, oreMax: s.oreMax }];
+      if (s.dettaglioFigure) {
+        // dettaglio per figura (scelta del servizio): profilo, tariffa, ore e importo di ciascuna
+        sub.push('<table class="figure">' + fig.map(function (f) {
+          return '<tr><td>' + esc(f.profilo) + '</td><td class="imp">' + esc(fmtEuro_(f.tariffa)) + '/h</td><td class="imp">' +
+            ore(f.oreMin, f.oreMax) + ' h</td><td class="imp">' + esc(fmtRangeEuro_(f.importoMin, f.importoMax)) + '</td></tr>';
+        }).join('') + '</table>Impegno stimato complessivo ' + ore(s.oreMin, s.oreMax) + ' ore.');
+      } else if (fig.length === 1) {
+        sub.push('Tariffa ' + esc(fmtEuro_(fig[0].tariffa)) + '/h, impegno stimato ' + ore(s.oreMin, s.oreMax) + ' ore.');
+      } else {
+        sub.push('Impegno stimato complessivo ' + ore(s.oreMin, s.oreMax) + ' ore (' + fig.length + ' figure professionali).');
+      }
+    }
     if (s.sconto) sub.push('Sconto ' + esc(fmtNum_(s.sconto)) + '% (importo pieno ' + esc(fmtRangeEuro_(s.lordoMin, s.lordoMax)) + ').');
     h.push('<tr><td class="n">' + (i + 1) + '</td><td><b>' + esc(s.nome) + '</b>' + (sub.length ? '<div class="sub">' + sub.join('<br>') + '</div>' : '') +
       '</td><td class="mod">' + (s.modalita === 'Corpo' ? 'A corpo' : 'Time &amp; Material') + '</td><td class="imp">' +
@@ -1546,7 +1578,7 @@ function htmlPreventivo_(p, opt) {
   h.push('<table class="piedi"><tr><td class="pag">' + (doc.pagamento.testo || doc.pagamento.iban
     ? '<div class="lab">Modalità di pagamento</div><b>' + esc(doc.pagamento.testo) + '</b>' + (doc.pagamento.iban ? '<br>IBAN ' + esc(doc.pagamento.iban) : '') +
       '<br>' + esc(e.RAGIONE_SOCIALE || '') : '') +
-    (t.totaleMin !== t.totaleMax ? '<div class="avv">Per i servizi in Time &amp; Material gli importi sono stime: si fattura il tempo effettivamente impiegato alla tariffa indicata.</div>' : '') +
+    (t.totaleMin !== t.totaleMax ? '<div class="avv">Per i servizi in Time &amp; Material gli importi sono stime: si fattura il tempo effettivamente impiegato alle tariffe concordate.</div>' : '') +
     '</td><td class="tot"><table>' + tot.map(function (x) { return '<tr><td>' + esc(x[0]) + '</td><td class="imp">' + x[1] + '</td></tr>'; }).join('') +
     '</table><div class="grande">' + rng(t.totaleMin, t.totaleMax) + '</div><div class="lab">Totale' + (t.totaleMin !== t.totaleMax ? ' stimato' : '') +
     '</div></td></tr></table>');
@@ -1605,9 +1637,14 @@ function diffContenuto_(a, b, nomi) {
   Object.keys(sb).filter(function (id) { return sa[id]; }).forEach(function (id) {
     var x = sa[id] || {}, y = sb[id] || {}, n = nome(id);
     [['modalita', 'modalità'], ['importo', 'importo a corpo'], ['tariffa', 'tariffa €/h'], ['oreMin', 'ore min'], ['oreMax', 'ore max'],
-      ['sconto', 'sconto %'], ['mostraDescrizione', 'descrizione nel PDF'], ['descrizione', 'descrizione']].forEach(function (f) {
+      ['sconto', 'sconto %'], ['mostraDescrizione', 'descrizione nel PDF'], ['descrizione', 'descrizione'],
+      ['dettaglioFigure', 'dettaglio per figura nel PDF']].forEach(function (f) {
       cmp(n + ' – ' + f[1], x[f[0]], y[f[0]]);
     });
+    var fTxt = function (l) {
+      return Array.isArray(l) ? l.map(function (f) { f = f || {}; return (f.profilo || '?') + ' ' + txt(f.tariffa) + ' €/h ' + txt(f.oreMin) + '–' + txt(f.oreMax) + ' h'; }).join('; ') : undefined;
+    };
+    cmp(n + ' – figure T&M', fTxt(x.figure), fTxt(y.figure));
     var oa = x.opz || {}, ob = y.opz || {};
     Object.keys(oa).filter(function (k) { return !(k in ob); }).forEach(function (k) { out.push([n + ' – opzionale tolta', k, '']); });
     Object.keys(ob).filter(function (k) { return !(k in oa); }).forEach(function (k) { out.push([n + ' – opzionale aggiunta', '', k + ' × ' + txt(ob[k])]); });

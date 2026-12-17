@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  var WEB_VERSION = '1.6.1';
+  var WEB_VERSION = '1.7.0';
   var TOKEN_KEY = 'prv_token';        // sessionStorage: la sessione muore con la scheda
   // sessionStorage: copia di lavoro del preventivo aperto, solo in questa scheda (D26: rientrando si parte da un preventivo
   // nuovo). Sul server il preventivo si scrive solo con "Salva" (D24).
@@ -29,7 +29,7 @@
     EMAIL_INVALID: 'Indirizzo e-mail non valido.',
     DOMAIN_NOT_ALLOWED: 'Usa l\'indirizzo e-mail dello Studio.',
     RATE_LIMITED: 'Troppe richieste di codice. Riprova tra 15 minuti.',
-    OTP_INVALID: 'Codice non corretto.',
+    OTP_INVALID: 'Codice non corretto: riprova o richiedi un nuovo codice.',
     OTP_EXPIRED: 'Codice scaduto: richiedine uno nuovo.',
     OTP_LOCKED: 'Troppi tentativi: richiedi un nuovo codice.',
     CONFIG_ERROR: 'Configurazione del server incompleta. Contatta l\'amministratore.',
@@ -445,6 +445,14 @@
     if (!v || v.unico === false) return null;
     if (!v.occupato && !v.inCoda) return el('p', { class: 'acc-info acc-libero', id: 'accessoInfo', text: 'Portale libero.' });
     var parti = [];
+    if (!v.dentro && !(v.coda && v.coda.length)) {
+      // pagina di login senza e-mail (D23): una frase sola, i nomi si vedono dopo aver inserito l'e-mail dello Studio
+      var n = v.inCoda || 0;
+      return el('div', { class: 'acc-info', id: 'accessoInfo' }, [el('p', { text:
+        (v.occupato ? 'Portale in uso da un collega. ' : 'Il posto si sta liberando per il primo in coda. ') +
+        (n ? (n === 1 ? '1 collega in coda' : n + ' colleghi in coda') : 'Nessuno in coda') +
+        ': inserisci la tua e-mail per vedere ' + (n ? 'i nomi.' : 'il nome.') })]);
+    }
     if (v.dentro) {
       parti.push(el('p', {}, ['In uso da ', el('b', { text: [v.dentro.nome, v.dentro.cognome].filter(Boolean).join(' ') || v.dentro.email }),
         ' (' + v.dentro.email + ') dalle ' + oraIt(v.dentro.da) + '.']));
@@ -570,6 +578,18 @@
     var input = el('input', { type: 'text', id: 'otp', inputmode: 'numeric', autocomplete: 'one-time-code',
       maxlength: '6', pattern: '[0-9]{6}', required: 'required', placeholder: '000000' });
     var btn = el('button', { type: 'submit', class: 'primary', text: 'Accedi' });
+    // codice sbagliato, scaduto o perso: se ne chiede un altro per la stessa e-mail (max 3 ogni 15 minuti)
+    var nuovo = el('button', { type: 'button', class: 'link', id: 'btnNuovoCodice', text: 'Richiedi un nuovo codice' });
+    nuovo.addEventListener('click', function () {
+      busy(nuovo, msg, function () {
+        return api('auth.requestOtp', { email: state.email }).then(function (r) {
+          if (!r.ok) { msg.textContent = errText(r.error); return; }
+          input.value = '';
+          input.focus();
+          msg.textContent = 'Nuovo codice inviato a ' + state.email + ': il codice precedente non vale più.';
+        });
+      });
+    });
     return el('form', { class: 'card narrow', novalidate: 'novalidate', on: { submit: function (e) {
       e.preventDefault();
       busy(btn, msg, function () {
@@ -592,7 +612,7 @@
       el('h1', { text: 'Codice di accesso' }),
       el('p', { class: 'hint', text: 'Se l\'indirizzo ' + state.email + ' è abilitato, ti abbiamo inviato un codice di 6 cifre.' }),
       el('label', { for: 'otp', text: 'Codice' }), input, btn, msg,
-      el('button', { type: 'button', class: 'link', text: 'Usa un\'altra e-mail', on: { click: function () { go('login'); } } }),
+      nuovo,
       state.accessoLogin && state.accessoLogin.occupato ? el('p', { class: 'hint', text: 'Il portale è in uso: dopo il codice entri in lista d\'attesa.' }) : null,
       infoAccesso(state.accessoLogin)
     ]);
@@ -807,7 +827,8 @@
   }
 
   // ------------------------------------------------------------------ passo Servizi
-  // Nella bozza: d.servizi = { ID: {modalita, importo, tariffa, oreMin, oreMax, oreAuto, opz: {ID_ATTIVITA: quantità}} }.
+  // Nella bozza: d.servizi = { ID: {modalita, importo, figure: [{profilo, tariffa, oreMin, oreMax}], oreAuto, dettaglioFigure,
+  //   opz: {ID_ATTIVITA: quantità}} } (prima della 1.7: tariffa, oreMin, oreMax sul servizio).
   // Importi inseriti a mano (decisione D). Le ore dal catalogo precompilano il T&M finché l'utente non le modifica.
   // I calcoli qui sono solo di anteprima: alla conferma (passo 7) il server ricontrolla e ricalcola tutto.
   var EUR = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
@@ -842,11 +863,43 @@
       if (x === null) return { vuoto: true };
       return isNaN(x) ? { errore: 'Importo non valido' } : { min: x, max: x };
     }
-    var t = numOrNull(cfg.tariffa), a = numOrNull(cfg.oreMin), b = numOrNull(cfg.oreMax);
+    var fig = figureDi(cfg), min = 0, max = 0, vuoto = false;
+    if (!fig.length) return { vuoto: true };
+    for (var i = 0; i < fig.length; i++) {
+      var r = importoFigura(fig[i]);
+      if (r.errore) return { errore: (fig[i].profilo || 'Figura ' + (i + 1)) + ': ' + r.errore.toLowerCase() };
+      if (r.vuoto) { vuoto = true; continue; }
+      min += r.min; max += r.max;
+    }
+    if (vuoto) return { vuoto: true };
+    return { min: Math.round(min * 100) / 100, max: Math.round(max * 100) / 100 };
+  }
+
+  /** Figure T&M del servizio (1.7.0): [{profilo, tariffa, oreMin, oreMax}]. Prima della 1.7 tariffa e ore stavano sul servizio. */
+  function figureDi(cfg) {
+    if (Array.isArray(cfg.figure)) return cfg.figure;
+    return [{ profilo: '', tariffa: cfg.tariffa || '', oreMin: cfg.oreMin || '', oreMax: cfg.oreMax || '' }];
+  }
+  function migraFigure(cfg) {
+    if (!cfg || Array.isArray(cfg.figure)) return;
+    cfg.figure = figureDi(cfg);
+    delete cfg.tariffa; delete cfg.oreMin; delete cfg.oreMax;
+  }
+  function importoFigura(f) {
+    var t = numOrNull(f.tariffa), a = numOrNull(f.oreMin), b = numOrNull(f.oreMax);
     if (isNaN(t) || isNaN(a) || isNaN(b)) return { errore: 'Valori non validi' };
     if (t === null || a === null || b === null) return { vuoto: true };
     if (b < a) return { errore: 'Ore massime inferiori alle minime' };
     return { min: t * a, max: t * b };
+  }
+  function oreFigure(cfg) {
+    var a = 0, b = 0;
+    figureDi(cfg).forEach(function (f) { var x = numOrNull(f.oreMin), y = numOrNull(f.oreMax); a += x > 0 ? x : 0; b += y > 0 ? y : 0; });
+    return { min: Math.round(a * 100) / 100, max: Math.round(b * 100) / 100 };
+  }
+  function profiliTm() {
+    var l = state.studio && state.studio.profiliTm;
+    return l && l.length ? l : ['Socio', 'Partner', 'Coll. Senior', 'Senior Advisor', 'Advisor', 'Coll. Junior', 'Financial Analyst', 'Paralegal'];
   }
 
   function fmtRange(min, max) { return min === max ? EUR.format(min) : EUR.format(min) + ' – ' + EUR.format(max); }
@@ -865,6 +918,7 @@
     function update(id, fn) {
       var d = loadDraft();
       d.servizi = d.servizi || {};
+      migraFigure(d.servizi[id]);
       fn(d.servizi[id], d);
       saveDraft(d);
     }
@@ -873,11 +927,13 @@
       if (old) old.replaceWith(card(byId[id]));
       opts.onChange();
     }
+    // ore dal catalogo: solo con una figura e finché non si modificano a mano
     function syncOre(s, c) {
-      if (c.oreAuto === false) return;
+      migraFigure(c);
+      if (c.oreAuto === false || c.figure.length !== 1) return;
       var o = oreServizio(s, c);
-      c.oreMin = o.min || o.max ? String(o.min) : '';
-      c.oreMax = o.min || o.max ? String(o.max) : '';
+      c.figure[0].oreMin = o.min || o.max ? String(o.min) : '';
+      c.figure[0].oreMax = o.min || o.max ? String(o.max) : '';
     }
     function meta(s) { return [s.dip + (s.dipNome ? ' – ' + s.dipNome : ''), s.head ? 'head ' + s.head : '', s.entita].filter(Boolean).join(' · '); }
 
@@ -899,7 +955,8 @@
         on: { change: function () {
           update(s.id, function (_, d) {
             if (chk.checked) {
-              var n = { modalita: s.modalita[0], importo: '', tariffa: '', oreMin: '', oreMax: '', oreAuto: true, opz: {}, sconto: '', mostraDescrizione: false };
+              var n = { modalita: s.modalita[0], importo: '', figure: [{ profilo: '', tariffa: '', oreMin: '', oreMax: '' }], oreAuto: true,
+                opz: {}, sconto: '', mostraDescrizione: false, dettaglioFigure: false };
               syncOre(s, n);
               d.servizi[s.id] = n;
             } else delete d.servizi[s.id];
@@ -977,17 +1034,22 @@
         imp.appendChild(el('div', { class: 'campi' }, [field('importo', 'Importo a corpo (€)', '0.01'),
           field('sconto', 'Sconto %', '0.5', 'corto', { max: '100' })]));
       } else {
-        imp.appendChild(el('div', { class: 'campi' }, [field('tariffa', 'Tariffa (€/h)', '0.01'),
-          field('oreMin', 'Ore min', '0.5', 'corto'), field('oreMax', 'Ore max', '0.5', 'corto'), field('sconto', 'Sconto %', '0.5', 'corto', { max: '100' })]));
+        imp.appendChild(figureUI());
+        imp.appendChild(el('div', { class: 'campi' }, [field('sconto', 'Sconto %', '0.5', 'corto', { max: '100' })]));
         stima = 'Stima dal catalogo: ' + (o.min || o.max ? NUM.format(o.min) + '–' + NUM.format(o.max) + ' h' : 'non disponibile') +
           (o.mancanti ? ' (' + o.mancanti + ' attività senza ore)' : '');
-        nota = el('p', { class: 'nota' });
+        nota = el('p', { class: 'nota', 'data-nota': s.id });
         ripristina = el('button', { type: 'button', class: 'link', text: 'Ripristina le ore dal catalogo', on: { click: function () {
           update(s.id, function (x) { x.oreAuto = true; syncOre(s, x); });
           refresh(s.id);
         } } });
         imp.appendChild(nota);
         imp.appendChild(el('div', {}, [ripristina]));
+        var cbf = el('input', { type: 'checkbox', id: 'dfig-' + s.id, checked: c.dettaglioFigure ? 'checked' : null, on: { change: function () {
+          update(s.id, function (x) { x.dettaglioFigure = cbf.checked; });
+        } } });
+        imp.appendChild(el('label', { class: 'check', for: 'dfig-' + s.id }, [cbf,
+          ' Mostra nel PDF il dettaglio per figura (altrimenti solo il totale del servizio)']));
         showOre(c.oreAuto !== false);
       }
       imp.appendChild(budget);
@@ -1015,8 +1077,60 @@
 
       function showOre(auto) {
         if (!nota) return;
-        nota.textContent = stima + (auto ? '' : ' · ore modificate a mano');
-        ripristina.hidden = auto;
+        var cur = cfgOf(s.id) || c, n = figureDi(cur).length, a = oreFigure(cur);
+        nota.textContent = stima + ' · assegnate ' + (a.min === a.max ? NUM.format(a.min) : NUM.format(a.min) + '–' + NUM.format(a.max)) + ' h' +
+          (n === 1 && !auto ? ' · ore modificate a mano' : '');
+        ripristina.hidden = auto || n !== 1;
+      }
+
+      /** Righe delle figure T&M: profilo, tariffa, ore min/max, importo; aggiungi/togli. */
+      function figureUI() {
+        var fig = figureDi(c), profili = profiliTm();
+        var usati = fig.map(function (f) { return f.profilo; });
+        var box = el('div', { class: 'figure', id: 'figure-' + s.id });
+        fig.forEach(function (f, k) {
+          var suf = s.id + (k ? '-' + k : '');
+          var opzioni = [el('option', { value: '', text: 'Scegli il profilo…' })].concat(
+            profili.concat(f.profilo && profili.indexOf(f.profilo) < 0 ? [f.profilo] : []).map(function (p) {
+              return el('option', { value: p, text: p, selected: p === f.profilo ? 'selected' : null,
+                disabled: p !== f.profilo && usati.indexOf(p) >= 0 ? 'disabled' : null });
+            }));
+          var sel = el('select', { id: 'profilo-' + suf, 'aria-label': 'Profilo figura ' + (k + 1), on: { change: function () {
+            update(s.id, function (x) { x.figure[k].profilo = sel.value; });
+            refresh(s.id);
+          } } }, opzioni);
+          var impF = el('span', { class: 'fig-imp', 'data-fig': k });
+          var showF = function () {
+            var cur = cfgOf(s.id) || c, r = importoFigura(figureDi(cur)[k] || {});
+            impF.textContent = r.errore ? '⚠ ' + r.errore : r.vuoto ? '' : fmtRange(r.min, r.max);
+          };
+          var num = function (key, label, step, cls) {
+            var inp = el('input', { type: 'number', min: '0', step: step, inputmode: 'decimal', id: key + '-' + suf,
+              value: f[key] || '', on: { input: function () {
+                update(s.id, function (x) { x.figure[k][key] = inp.value; if (key !== 'tariffa') x.oreAuto = false; });
+                if (key !== 'tariffa') showOre(false);
+                showF(); showBudget(); opts.onChange();
+              } } });
+            return el('div', { class: 'campo' + (cls ? ' ' + cls : '') }, [el('label', { for: key + '-' + suf, text: label }), inp]);
+          };
+          var togli = fig.length > 1 ? el('button', { type: 'button', class: 'link-danger fig-togli', title: 'Togli la figura',
+            'aria-label': 'Togli la figura ' + (f.profilo || k + 1), text: 'Togli', on: { click: function () {
+              update(s.id, function (x) { x.figure.splice(k, 1); x.oreAuto = false; });
+              refresh(s.id);
+            } } }) : null;
+          showF();
+          box.appendChild(el('div', { class: 'campi fig-riga' }, [
+            el('div', { class: 'campo' }, [el('label', { for: 'profilo-' + suf, text: 'Profilo' }), sel]),
+            num('tariffa', 'Tariffa (€/h)', '0.01'), num('oreMin', 'Ore min', '0.5', 'corto'), num('oreMax', 'Ore max', '0.5', 'corto'),
+            impF, togli]));
+        });
+        if (fig.length < Math.min(10, profili.length)) {
+          box.appendChild(el('button', { type: 'button', class: 'link', id: 'addFig-' + s.id, text: '+ Aggiungi figura', on: { click: function () {
+            update(s.id, function (x) { x.figure.push({ profilo: '', tariffa: '', oreMin: '', oreMax: '' }); x.oreAuto = false; });
+            refresh(s.id);
+          } } }));
+        }
+        return box;
       }
       function showBudget() {
         var cur = cfgOf(s.id) || c, r = rigaServizio(cur);

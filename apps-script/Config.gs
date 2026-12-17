@@ -13,7 +13,7 @@
  *   OTP_TTL_MIN           validità codice OTP in minuti (default 10)
  *   SESSION_TTL_MIN       durata sessione in minuti, rinnovata a ogni chiamata (default 240, max 360)
  */
-var APP_VERSION = '1.6.0';
+var APP_VERSION = '1.7.0';
 
 /**
  * Valori ammessi nelle tendine del foglio Utenti (create da "Inizializza / verifica struttura").
@@ -64,6 +64,10 @@ var REGISTRO_SCHEMA = {
   Log: ['TS', 'LIVELLO', 'AZIONE', 'UTENTE', 'DETTAGLIO']
 };
 
+/** Figure dei servizi Time & Material (parametro profili_tm; più figure per servizio, ognuna con tariffa e ore). */
+var PROFILI_TM_DEFAULT = ['Socio', 'Partner', 'Coll. Senior', 'Senior Advisor', 'Advisor', 'Coll. Junior', 'Financial Analyst', 'Paralegal'];
+var FIGURE_TM_MAX = 10;           // figure per servizio
+
 var PARAMETRI_DEFAULT = [
   ['versione_catalogo', '', 'Versione del catalogo pubblicata (scritta da "Verifica e pubblica catalogo")'],
   ['nota_mail_otp', 'Codice di accesso al Preventivatore Bacciardi Partners', 'Oggetto della mail OTP'],
@@ -80,7 +84,9 @@ var PARAMETRI_DEFAULT = [
   ['utente_unico', 'Sì', 'Sì = un solo utente alla volta nel portale, gli altri in lista d\'attesa (pagina di login). ' +
     'No = più utenti insieme. Riga assente = Sì'],
   ['accesso_inattivita_minuti', '30', 'Minuti di inattività dopo i quali chi è dentro libera il posto (5–240)'],
-  ['url_portale', 'https://preventivi-bacciardi.pages.dev', 'Indirizzo del portale nella mail "è il tuo turno"']
+  ['url_portale', 'https://preventivi-bacciardi.pages.dev', 'Indirizzo del portale nella mail "è il tuo turno"'],
+  ['profili_tm', PROFILI_TM_DEFAULT.join(';'), 'Figure professionali selezionabili nei servizi Time & Material, ' +
+    'ciascuna con la sua tariffa (separate da ;). Riga assente = elenco standard']
 ];
 
 /**
@@ -335,6 +341,9 @@ var DOC_CSS = [
   ".righe .mod{width:28mm;white-space:nowrap}",
   ".righe .imp{width:38mm;text-align:right;white-space:nowrap}",
   ".righe .sub{font-size:7.6pt;color:#5f6272;margin-top:.6mm}",
+  ".righe .figure{width:auto;margin:.4mm 0 .6mm}",
+  ".righe .figure td{padding:.2mm 5mm .2mm 0;border:0;font-size:7.6pt;color:#5f6272}",
+  ".righe .figure .imp{width:auto;text-align:right}",
   ".note{padding:3mm 0;page-break-inside:avoid}",
   ".note p{margin:0 0 1mm}",
   ".note ul{margin:0 0 1mm;padding-left:4.5mm}",

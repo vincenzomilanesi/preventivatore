@@ -176,6 +176,10 @@ button.link { background: none; border: none; padding: 0; text-decoration: under
 .budget { font-weight: 600; color: var(--c-dark); }
 .budget.vuoto { color: var(--c-muted); font-weight: 400; }
 .nota { font-size: 13px; color: var(--c-muted); margin: 0; }
+.figure { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.fig-riga { padding-bottom: 8px; border-bottom: 1px dashed #d9d9dc; }
+.fig-riga select { width: 180px; }
+.fig-imp { font-size: 13px; color: var(--c-muted); min-width: 120px; padding-bottom: 8px; }
 details.dettagli { font-size: 14px; }
 details.dettagli summary { cursor: pointer; color: var(--c-ink); font-weight: 600; }
 details.dettagli ul { margin: 6px 0 0; padding-left: 18px; }

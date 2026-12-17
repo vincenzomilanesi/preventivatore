@@ -3,7 +3,7 @@
 Repo di progetto (Blue Star Advice). Contesto completo: `docs/HANDOFF_Configuratore_Preventivi_Bacciardi.md`.
 Flusso utente concordato e punti aperti: `docs/SPEC_flusso_configuratore.md`.
 
-Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HANDOFF_2026-12-11.md`** (v1.5.0: utente unico con lista d'attesa, solo Salva, velo d'attesa, azzera prove); prima `docs/HANDOFF_2026-12-03.md` (v1.4.0, Practice: foglio `PRACTICE`, menu "Allinea practice", passo Ambito a blocchi per practice; aperti: pillar secondari, `docs/SPEC_pillar_secondari.md`); prima `docs/HANDOFF_2026-12-02c.md` (v1.3.0, "Allinea pillar ufficiali"), `docs/HANDOFF_2026-12-02b.md` (colori per pillar, permessi aperti) e `docs/HANDOFF_2026-12-02.md`.
+Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HANDOFF_2026-12-17.md`** (v1.7.0: T&M con più figure professionali e dettaglio per figura nel PDF, frase del login, "Richiedi un nuovo codice"); prima `docs/HANDOFF_2026-12-11.md` (v1.5.0: utente unico con lista d'attesa, solo Salva, velo d'attesa, azzera prove); prima `docs/HANDOFF_2026-12-03.md` (v1.4.0, Practice: foglio `PRACTICE`, menu "Allinea practice", passo Ambito a blocchi per practice; aperti: pillar secondari, `docs/SPEC_pillar_secondari.md`); prima `docs/HANDOFF_2026-12-02c.md` (v1.3.0, "Allinea pillar ufficiali"), `docs/HANDOFF_2026-12-02b.md` (colori per pillar, permessi aperti) e `docs/HANDOFF_2026-12-02.md`.
 
 ## Stato al 03/12/2026 (v1.4.0)
 
@@ -18,6 +18,7 @@ Messa in opera dell'infrastruttura: `docs/INFRA.md`. **Ultimo handoff: `docs/HAN
 | Pillar secondari nel preventivo (principale + secondari con i loro ambiti/servizi) | **in analisi** (`docs/SPEC_pillar_secondari.md`) |
 | v1.5: utente unico con lista d'attesa, solo Salva (niente salvataggio automatico), velo d'attesa, menu "Azzera preventivi di prova" | in produzione (11/12) |
 | Clienti: pulizia senza P.IVA/CF, cliente nuovo, completa anagrafica, export HubSpot (tranche B di `docs/SPEC_v1_5.md`) | **v1.6.0 pronta** sul ramo `claude/awesome-clarke-s4w1bm` (`docs/HANDOFF_2026-12-11.md` §00bis) |
+| v1.7: T&M con più figure (profilo, tariffa, ore) e dettaglio per figura nel PDF; login: frase "Portale in uso", "Richiedi un nuovo codice" | **pronta** sul ramo (`docs/HANDOFF_2026-12-17.md`) |
 | Export Excel | da fare (`docs/HANDOFF_2026-12-02.md` §7) |
 
 Analisi della v1: `docs/SPEC_v1_preventivi.md`. **Prossima versione: `docs/SPEC_v1_5.md`** (decisioni D1–D32 dell'11/12:

@@ -24,7 +24,7 @@ const t = (n, c, extra) => { console.log(`${c ? '✔' : '✖'} ${n}${extra ? '  
   await page.fill('#otp', otp);
   await page.click('button[type=submit]');
   await page.waitForSelector('.pillar-card');
-  t('versione portale 1.6', /web 1\.6\.\d · server 1\.6\.\d/.test(await page.textContent('#versionInfo')));
+  t('versione portale 1.7', /web 1\.7\.\d · server 1\.7\.\d/.test(await page.textContent('#versionInfo')));
   t('menu admin: Export HubSpot', await page.isVisible('#navHubspot'));
   await page.click('.pillar-card[data-pillar="Legal & Corporate"]');
   await page.click('text=Avanti →');

@@ -44,7 +44,7 @@ const salvato = async (page) => {
   t('login: tema neutro e logo a colori pieni', (await tema(page)) === '' && (await logo(page)) === 'assets/brand/logo-testata.svg');
   await login(page);
   await page.waitForSelector('.pillar-card');
-  t('versione web 1.6', /web 1\.6\.\d · server 1\.6\.\d/.test(await page.textContent('#versionInfo')));
+  t('versione web 1.7', /web 1\.7\.\d · server 1\.7\.\d/.test(await page.textContent('#versionInfo')));
   t('4 pillar ufficiali', (await page.locator('.p-nome').allTextContents()).join('|') === 'Legal & Tax|Private Wealth|Strategic Advisory|Tech & Law',
     (await page.locator('.p-nome').allTextContents()).join('|'));
   t('nessun pillar scelto: pagina in tema neutro', (await tema(page)) === '');
